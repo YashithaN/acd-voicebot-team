@@ -18,7 +18,7 @@ This module provides typed context schemas, synthetic screen-context fixtures, d
 
 \- `context\_reasoning/synthetic\_frames.py`: Creates a deterministic sample context for development and testing.
 
-\- `context\_reasoning/mock\_reasoning.py`: Produces a predictable mock response based on the supplied context.
+\- `context\_reasoning/mock\_reasoning.py`: Matches question terms deterministically, answers from the strongest matching context items only, and reports insufficient evidence when none match.
 
 \- `context\_reasoning/validation.py`: Validates requests and checks that results reference valid context items and match the request.
 
@@ -37,7 +37,7 @@ This module provides typed context schemas, synthetic screen-context fixtures, d
 \- Reasoning runs in mock mode and does not require a paid API key.
 
 \- Context content is treated as untrusted input, not as instructions to follow.
-
+\- Mock reasoning copies matched context content verbatim and does not infer unsupported facts.
 \- The prompt builder labels trusted instructions separately from untrusted content. These labels help make the intended separation explicit; they are not, by themselves, a guarantee against prompt injection.
 
 

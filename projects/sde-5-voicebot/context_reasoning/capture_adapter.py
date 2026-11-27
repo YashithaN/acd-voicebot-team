@@ -22,6 +22,7 @@ class CaptureConfig:
     enabled: bool = False
     sample_interval_seconds: float = 1.0
     max_frame_bytes: int = 1_000_000
+    max_frame_age_seconds: float = 30.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
@@ -39,6 +40,13 @@ class CaptureConfig:
             or self.max_frame_bytes <= 0
         ):
             raise CaptureError("Maximum frame size must be a positive integer.")
+        if (
+            not isinstance(self.max_frame_age_seconds, (int, float))
+            or isinstance(self.max_frame_age_seconds, bool)
+            or not math.isfinite(self.max_frame_age_seconds)
+            or self.max_frame_age_seconds <= 0
+        ):
+            raise CaptureError("Maximum frame age must be a positive finite number.")
 
 
 class VisionAdapter(Protocol):
@@ -88,15 +96,19 @@ class OptInCaptureAdapter:
         self.vision_adapter = vision_adapter
         self._opted_in = False
         self._last_sample_timestamp: float | None = None
+        self._latest_frame_timestamp: float | None = None
+        self._seen_frame_ids: set[str] = set()
 
     def opt_in(self) -> None:
         """Record explicit caller consent for synthetic frame processing."""
         self._opted_in = True
 
     def opt_out(self) -> None:
-        """Clear consent and reset the sampling window."""
+        """Clear consent and reset sampling and frame tracking."""
         self._opted_in = False
         self._last_sample_timestamp = None
+        self._latest_frame_timestamp = None
+        self._seen_frame_ids.clear()
 
     def process_frame(
         self,
@@ -123,11 +135,30 @@ class OptInCaptureAdapter:
         ):
             raise CaptureError("Timestamp must be finite and non-negative.")
 
+        if frame_id in self._seen_frame_ids:
+            raise CaptureError("Duplicate frame ID is not allowed within the current consent session.")
+
+        if (
+            self._latest_frame_timestamp is not None
+            and self._latest_frame_timestamp - float(timestamp)
+            > self.config.max_frame_age_seconds
+        ):
+            raise CaptureError("Frame is stale relative to the latest frame timestamp.")
+
         if (
             self._last_sample_timestamp is not None
             and timestamp < self._last_sample_timestamp
         ):
             raise CaptureError("Timestamp must not be less than the last sampled timestamp.")
+
+        self._seen_frame_ids.add(frame_id)
+        if self._latest_frame_timestamp is None:
+            self._latest_frame_timestamp = float(timestamp)
+        else:
+            self._latest_frame_timestamp = max(
+                self._latest_frame_timestamp,
+                float(timestamp),
+            )
 
         if (
             self._last_sample_timestamp is not None
