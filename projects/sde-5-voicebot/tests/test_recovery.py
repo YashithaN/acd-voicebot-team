@@ -1,8 +1,9 @@
+
 from audio.lifecycle import AudioLifecycle, AudioState
 import pytest
 
 from audio.buffer import BoundedAudioBuffer
-from audio.device import MockAudioDevice, PermissionState
+from audio.device import MockAudioDevice, PermissionState, DeviceError
 from audio.recovery import (
     AudioDeviceRecovery,
     RecoveryError,
@@ -123,6 +124,7 @@ def test_cannot_detect_loss_twice():
     with pytest.raises(RecoveryError):
         recovery.detect_device_loss()
 
+
 def test_cancel_stops_running_audio_lifecycle():
     device = MockAudioDevice(devices=["Mock Microphone"])
     buffer = BoundedAudioBuffer(capacity=5)
@@ -162,3 +164,50 @@ def test_cancel_stops_paused_audio_lifecycle():
 
     assert lifecycle.state == AudioState.STOPPED
     assert recovery.state == RecoveryState.CANCELLED
+
+
+def test_recovery_succeeds_after_temporary_device_failure(monkeypatch):
+    recovery, device, _ = make_recovery()
+
+    original_select = device.select_device
+    calls = {"count": 0}
+
+    def temporary_failure(device_name):
+        calls["count"] += 1
+
+        if calls["count"] == 1:
+            raise DeviceError("Temporary device failure.")
+
+        return original_select(device_name)
+
+    monkeypatch.setattr(device, "select_device", temporary_failure)
+
+    recovery.detect_device_loss()
+
+    assert recovery.recover() is True
+    assert recovery.state == RecoveryState.CONNECTED
+    assert recovery.recovery_attempts == 2
+    assert calls["count"] == 2
+
+
+def test_recovery_retries_after_device_discovery_failure(monkeypatch):
+    recovery, device, _ = make_recovery()
+
+    original_list = device.list_devices
+    calls = {"count": 0}
+
+    def temporary_failure():
+        calls["count"] += 1
+
+        if calls["count"] == 1:
+            raise DeviceError("Temporary discovery failure.")
+
+        return original_list()
+
+    monkeypatch.setattr(device, "list_devices", temporary_failure)
+
+    recovery.detect_device_loss()
+
+    assert recovery.recover() is True
+    assert recovery.recovery_attempts == 2
+    assert recovery.state == RecoveryState.CONNECTED

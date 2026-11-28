@@ -1,15 +1,15 @@
-
-# SDE 5 Voice Bot — Audio Pipeline: Weeks 1, 2 & 3
+# SDE 5 Voice Bot — Audio Pipeline: Weeks 1, 2, 3 & 4
 
 **Team:** SDE 5  
 **Engineer:** Yashitha N  
 **Project:** Academia AI Voice Bot  
 **Workstream:** W1 – Audio and VAD  
-**Duration:** Week 1 to Week 3 (Day 1–Day 21)
+**Duration:** Week 1 to Week 4 (Day 1–Day 28)
 
-**Week 1 Branch:** `feature/yashitha`  
-**Week 2 Branch:** `feature/yashitha-w2-audio-lifecycle`  
-**Week 3 Branch:** `feature/yashitha-w3-speech-integration`
+**Week 1 Branch:** feature/yashitha
+**Week 2 Branch:** feature/yashitha-w2-audio-lifecycle
+**Week 3 Branch:** feature/yashitha-w3-speech-integration
+**Week 4 Branch:** feature/yashitha-w4-audio-hardening
 
 ---
 
@@ -579,3 +579,151 @@ The demonstration uses deterministic mock audio data and does not require a phys
 **Engineer:** Yashitha N  
 **Team:** SDE 5  
 **Project:** Academia AI Voice Bot
+
+---
+
+
+## 20. Week 4 – Profiling and Performance Testing
+
+### Objective
+
+Evaluate audio pipeline processing latency, throughput and memory consumption using a deterministic mock audio environment.
+
+### Profiling Configuration
+
+- Total audio chunks: 10,000
+- Warm-up chunks: 1,000
+- Independent throughput runs: 5
+- Independent latency runs: 5
+- Total latency samples: 50,000
+- Memory profiling performed separately
+
+### Processing Time
+
+| Metric | Result |
+|---|---:|
+| Median processing time | 0.035637 seconds |
+| Minimum processing time | 0.023270 seconds |
+| Maximum processing time | 0.061374 seconds |
+
+### Latency Results
+
+| Metric | Result |
+|---|---:|
+| Average latency | 0.003088 ms |
+| Median latency | 0.002900 ms |
+| P95 latency | 0.004900 ms |
+| Maximum latency | 0.202500 ms |
+
+### Throughput Results
+
+| Run | Throughput |
+|---|---:|
+| Run 1 | 429,741.55 chunks/sec |
+| Run 2 | 280,608.02 chunks/sec |
+| Run 3 | 162,934.38 chunks/sec |
+| Run 4 | 248,447.21 chunks/sec |
+| Run 5 | 325,693.64 chunks/sec |
+
+Median throughput: **280,608.02 chunks/sec**
+
+### Memory Results
+
+| Metric | Result |
+|---|---:|
+| Current traced memory | 1,566.46 KB |
+| Peak traced memory | 1,566.58 KB |
+| Generated events | 9,993 |
+
+### Observations
+
+- The pipeline processed 10,000 synthetic audio chunks in each run.
+- Five independent throughput runs were performed.
+- Median chunk latency was approximately 0.0029 ms.
+- P95 latency was approximately 0.0049 ms.
+- Peak traced memory consumption was approximately 1.53 MB.
+- Throughput varied between runs, demonstrating the importance of repeated benchmarking.
+
+**Note:** These results represent a deterministic mock environment and Python-traced memory allocations. They do not represent real microphone or production performance.
+
+Detailed measurements are documented in `PROFILING_REPORT.md`.
+
+
+## 21. Week 4 – Privacy and Stress Testing
+
+### Privacy Verification
+
+A privacy test was added in `tests/test_audio_privacy.py` to verify that the mock audio pipeline does not create files by default in the test working directory.
+
+Execution:
+
+```powershell
+python -m pytest .\tests\test_audio_privacy.py -q
+```
+
+Result: 1 test passed.
+
+### Long-Session Stress Testing
+
+Stress tests were added in `tests/test_audio_stress.py`.
+
+The tests verify:
+
+- Buffer capacity remains bounded under 10,000 chunks.
+- FIFO ordering is maintained.
+- Dropped chunk counters are correctly updated.
+- Sequence tracking remains consistent.
+
+Result: 3 tests passed.
+
+### Device Failure and Recovery Testing
+
+Additional tests were added in `tests/test_recovery.py` to verify:
+
+- Temporary device-selection failure and retry.
+- Temporary device-discovery failure and retry.
+- Successful recovery after a temporary failure.
+- Correct recovery attempt counting.
+
+Result: 14 tests passed.
+
+### Capture State Indicator
+
+The audio lifecycle exposes:
+
+- `is_capturing`
+- `capture_state`
+
+These properties allow the frontend to identify the current capture state.
+
+---
+
+## 22. Week 4 – Regression Test Results
+
+The complete project test suite was executed using:
+
+```powershell
+python -m pytest -q
+```
+
+Latest verification:
+
+```text
+110 passed, 1 warning
+```
+
+All 110 tests passed successfully.
+
+The warning originates from the installed AnyIO pytest plugin and concerns the deprecated `CallSpec2` alias. It does not indicate a project test failure.
+
+### Week 4 Deliverables
+
+- Audio profiling script.
+- Profiling report.
+- Capture-state indicator.
+- Privacy verification test.
+- Long-session buffer stress tests.
+- Device failure and recovery tests.
+- Updated project README.
+
+**Current status:** Week 4 implementation and regression testing completed. Documentation and final demo evidence are being finalized.
