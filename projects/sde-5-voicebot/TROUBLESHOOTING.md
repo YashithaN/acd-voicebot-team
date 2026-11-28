@@ -1,4 +1,4 @@
-# W1 – Audio & VAD Troubleshooting Guide
+﻿# W1 – Audio & VAD Troubleshooting Guide
 
 **Project:** SDE-5 Voicebot
 **Workstream:** W1 – Audio & VAD
@@ -164,7 +164,7 @@ python -m pytest -q
 Latest recorded verification:
 
 ```text
-110 passed, 1 warning
+113 passed, 1 warning in 0.85s
 ```
 
 The warning is from the installed AnyIO pytest plugin and is unrelated to project test failures.

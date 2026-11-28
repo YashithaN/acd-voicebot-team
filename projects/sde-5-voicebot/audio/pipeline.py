@@ -1,4 +1,3 @@
-
 from uuid import uuid4
 
 from audio.events import (
@@ -20,7 +19,12 @@ class AudioEventPipeline:
 
     Audio levels are supplied separately because AudioChunk contains
     raw audio bytes, not a calculated audio-level measurement.
+
+    Event history is bounded to prevent unlimited memory growth
+    during long-running audio sessions.
     """
+
+    MAX_RETAINED_EVENTS = 1000
 
     def __init__(
         self,
@@ -40,6 +44,11 @@ class AudioEventPipeline:
         self.speech_active = False
         self.last_sequence_id = None
         self.events = []
+
+    def _trim_event_history(self):
+        """Keep only the most recent events in memory."""
+        if len(self.events) > self.MAX_RETAINED_EVENTS:
+            del self.events[:-self.MAX_RETAINED_EVENTS]
 
     def process_chunk(
         self,
@@ -97,6 +106,7 @@ class AudioEventPipeline:
 
         self.last_sequence_id = chunk.sequence_id
         self.events.extend(generated)
+        self._trim_event_history()
 
         return generated
 
@@ -117,4 +127,6 @@ class AudioEventPipeline:
             self.speech_active = False
 
         self.events.extend(generated)
+        self._trim_event_history()
+
         return generated
