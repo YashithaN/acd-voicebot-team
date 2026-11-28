@@ -785,3 +785,20 @@ Before treating the workstream as release-complete, verify and record:
 
 **Automated regression status:** 114 tests passed, 1 non-blocking environment warning.<br>
 **Implementation status:** Week 4 hardening and regression changes are implemented. Final demo, clean-clone and merge evidence should be recorded separately when completed.
+
+### Week 4 Device Failure Demonstration
+
+Run the simulated device failure scenario:
+
+```powershell
+python .\week4_failure_demo.py
+```
+
+This demonstration verifies:
+1. Device-loss detection.
+2. Three recovery attempts.
+3. Graceful recovery failure.
+4. Capture shutdown.
+5. Audio-buffer cleanup.
+
+The scenario uses a deterministic mock device and requires no physical microphone.
