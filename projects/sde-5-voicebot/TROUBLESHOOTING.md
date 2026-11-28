@@ -164,7 +164,7 @@ python -m pytest -q
 Latest recorded verification:
 
 ```text
-113 passed, 1 warning in 0.85s
+114 passed, 1 warning in 0.89s
 ```
 
 The warning is from the installed AnyIO pytest plugin and is unrelated to project test failures.

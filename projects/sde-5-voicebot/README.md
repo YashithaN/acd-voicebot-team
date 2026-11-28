@@ -570,10 +570,10 @@ python -m pytest -v
 Latest verified result after the Week 4 pipeline, privacy, stress and recovery changes:
 
 ```text
-113 passed, 1 warning in 0.85s
+114 passed, 1 warning in 0.89s
 ```
 
-All 113 tests passed successfully.
+All 114 tests passed successfully.
 
 The warning originates from the installed AnyIO pytest plugin and concerns the deprecated `_pytest.python.CallSpec2` alias. It does not indicate a project test failure. The warning is from the local test environment rather than a failing project test.
 
@@ -633,7 +633,7 @@ The Week 4 test suite verifies the normal mock-processing path, bounded long-ses
 
 **Week 4:** Profiling script and report, capture-state properties, privacy test, long-session stress test, bounded pipeline event history, recovery hardening, troubleshooting guide and regression updates implemented.
 
-**Latest automated verification:** 113 tests passed, 1 environment warning.
+**Latest automated verification:** 114 tests passed, 1 environment warning.
 
 **Engineer:** Yashitha N
 **Team:** SDE 5
@@ -755,10 +755,10 @@ python -m pytest -v
 Latest verified result:
 
 ```text
-113 passed, 1 warning in 0.85s
+114 passed, 1 warning in 0.89s
 ```
 
-All 113 tests passed. The warning is the AnyIO/pytest deprecation warning for the `CallSpec2` alias and does not represent a failed project test.
+All 114 tests passed. The warning is the AnyIO/pytest deprecation warning for the `CallSpec2` alias and does not represent a failed project test.
 
 ### Week 4 Deliverables
 
@@ -782,5 +782,5 @@ Before treating the workstream as release-complete, verify and record:
 - The full test suite passing on the release candidate.
 - The pull request opened against the agreed team integration branch, reviewed and merged.
 
-**Automated regression status:** 113 tests passed, 1 non-blocking environment warning.<br>
+**Automated regression status:** 114 tests passed, 1 non-blocking environment warning.<br>
 **Implementation status:** Week 4 hardening and regression changes are implemented. Final demo, clean-clone and merge evidence should be recorded separately when completed.
