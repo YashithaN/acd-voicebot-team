@@ -7,6 +7,8 @@ from audio.buffer import BoundedAudioBuffer
 from audio.schemas import AudioFormat, AudioChunk
 
 
+# Week 2 - Basic lifecycle tests
+
 def test_initial_state_is_idle():
     lifecycle = AudioLifecycle()
     assert lifecycle.state == AudioState.IDLE
@@ -99,8 +101,7 @@ def test_cannot_stop_twice():
         lifecycle.stop()
 
 
-# Week 2 integration tests
-
+# Week 2 - Device and permission integration tests
 
 def test_start_checks_device_and_permission():
     device = MockAudioDevice(
@@ -170,3 +171,38 @@ def test_stop_clears_actual_bounded_buffer():
     lifecycle.stop()
 
     assert buffer.is_empty
+
+
+# Week 4 - Capture indicator tests
+
+def test_capture_indicator_initially_idle():
+    lifecycle = AudioLifecycle()
+
+    assert lifecycle.is_capturing is False
+    assert lifecycle.capture_state == "idle"
+
+
+def test_capture_indicator_when_running():
+    lifecycle = AudioLifecycle()
+    lifecycle.start()
+
+    assert lifecycle.is_capturing is True
+    assert lifecycle.capture_state == "running"
+
+
+def test_capture_indicator_when_paused():
+    lifecycle = AudioLifecycle()
+    lifecycle.start()
+    lifecycle.pause()
+
+    assert lifecycle.is_capturing is False
+    assert lifecycle.capture_state == "paused"
+
+
+def test_capture_indicator_when_stopped():
+    lifecycle = AudioLifecycle()
+    lifecycle.start()
+    lifecycle.stop()
+
+    assert lifecycle.is_capturing is False
+    assert lifecycle.capture_state == "stopped"
