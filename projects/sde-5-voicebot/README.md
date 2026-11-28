@@ -664,19 +664,20 @@ The following figures are from the recorded profiling run currently documented i
 | Metric | Recorded Result |
 |---|---:|
 | Measured chunks | 10,000 |
-| Throughput — median | 280,608.02 chunks/sec |
-| Throughput — minimum | 162,934.38 chunks/sec |
-| Throughput — maximum | 429,741.55 chunks/sec |
-| Processing time — median | 0.035637 seconds |
-| Processing time — minimum | 0.023270 seconds |
-| Processing time — maximum | 0.061374 seconds |
-| Average chunk latency | 0.003088 ms |
-| Median chunk latency | 0.002900 ms |
-| 95th percentile chunk latency | 0.004900 ms |
-| Maximum chunk latency | 0.202500 ms |
-| Generated events | 9,993 |
-| Current traced memory | 1,566.46 KB |
-| Peak traced memory | 1,566.58 KB |
+| Throughput — median | 404,664.98 chunks/sec |
+| Throughput — minimum | 361,237.74 chunks/sec |
+| Throughput — maximum | 494,054.06 chunks/sec |
+| Processing time — median | 0.024712 seconds |
+| Processing time — minimum | 0.020241 seconds |
+| Processing time — maximum | 0.027683 seconds |
+| Average chunk latency | 0.003175 ms |
+| Median chunk latency | 0.003200 ms |
+| 95th percentile chunk latency | 0.004300 ms |
+| Maximum chunk latency | 0.123100 ms |
+| Generated events | 1,000 |
+| Events in memory pass | 1,000 |
+| Current traced memory | 157.03 KB |
+| Peak traced memory | 157.45 KB |
 
 ### Observations
 
@@ -685,7 +686,7 @@ The following figures are from the recorded profiling run currently documented i
 - Latency values describe the measured mock pipeline calls in the recorded run.
 - Memory values are Python-traced allocations reported by `tracemalloc`; they are not total process RAM or operating-system memory usage.
 
-**Important:** These results describe the recorded profiling run. Rerun `python .\profile_audio.py` after the bounded event-history change or other material code changes and refresh `PROFILING_REPORT.md` if you need benchmark figures for the final release commit.
+**Important:** These results describe the recorded profiling run. These figures were regenerated after the bounded event-history change. Rerun `python .\profile_audio.py` after any further material pipeline changes and refresh `PROFILING_REPORT.md`.
 
 Detailed methodology and the recorded output are documented in `PROFILING_REPORT.md`.
 
