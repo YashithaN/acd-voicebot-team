@@ -137,20 +137,19 @@ class SpeechToTextOrchestrator:
     # ----------------------------------
     # EVENT PREPARATION
     # ----------------------------------
-
     def _prepare_events(self, events, session_id):
-
         accepted_events = []
 
         for event in events:
-
             event.session_id = session_id
 
             if event.segment is not None:
-
                 event.segment.session_id = session_id
 
-                if event.segment.confidence < self.confidence_threshold:
+                if (
+                    event.event_type == "finalized"
+                    and event.segment.confidence < self.confidence_threshold
+                ):
                     continue
 
             self.accumulator.add_event(event)

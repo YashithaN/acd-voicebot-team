@@ -161,3 +161,96 @@ def test_interim_event_is_replaced_by_final_event():
     assert len(segments) == 1
     assert segments[0].is_final is True
     assert segments[0].text == "Hello everyone"
+def test_interim_revision_and_finalization():
+    provider = FakeTranscriber()
+    orchestrator = SpeechToTextOrchestrator(
+        provider,
+        confidence_threshold=0.70,
+        emit_revisions=True
+    )
+
+    audio_chunk = create_audio_chunk("chunk-lifecycle", 0)
+    audio_chunk["session_id"] = "session-001"
+
+    events = orchestrator.process_audio_chunk(audio_chunk)
+
+    event_types = [event.event_type for event in events]
+
+    assert "transcript" in event_types
+    assert "revision" in event_types
+    assert "finalized" in event_types
+
+
+def test_low_confidence_final_event_is_rejected():
+
+    class LowConfidenceTranscriber(FakeTranscriber):
+        def transcribe_lifecycle(self, audio_chunk):
+            events = super().transcribe_lifecycle(audio_chunk)
+
+            for event in events:
+                if event.event_type == "finalized":
+                    event.segment.confidence = 0.40
+
+            return events
+
+    provider = LowConfidenceTranscriber()
+
+    orchestrator = SpeechToTextOrchestrator(
+        provider,
+        confidence_threshold=0.70,
+        emit_revisions=True
+    )
+
+    audio_chunk = create_audio_chunk("chunk-low", 0)
+    events = orchestrator.process_audio_chunk(audio_chunk)
+
+    assert not any(
+        event.event_type == "finalized"
+        for event in events
+    )
+
+
+def test_high_confidence_final_event_is_accepted():
+
+    provider = FakeTranscriber()
+
+    orchestrator = SpeechToTextOrchestrator(
+        provider,
+        confidence_threshold=0.70,
+        emit_revisions=True
+    )
+
+    audio_chunk = create_audio_chunk("chunk-high", 0)
+    events = orchestrator.process_audio_chunk(audio_chunk)
+
+    finalized_events = [
+        event for event in events
+        if event.event_type == "finalized"
+    ]
+
+    assert len(finalized_events) == 1
+    assert finalized_events[0].segment.confidence >= 0.70
+
+
+def test_every_event_contains_correct_session_id():
+
+    provider = FakeTranscriber()
+
+    orchestrator = SpeechToTextOrchestrator(
+        provider,
+        confidence_threshold=0.70,
+        emit_revisions=True
+    )
+
+    audio_chunk = create_audio_chunk("chunk-session", 0)
+    audio_chunk["session_id"] = "session-test-123"
+
+    events = orchestrator.process_audio_chunk(audio_chunk)
+
+    assert len(events) > 0
+
+    for event in events:
+        assert event.session_id == "session-test-123"
+
+        if event.segment is not None:
+            assert event.segment.session_id == "session-test-123"
