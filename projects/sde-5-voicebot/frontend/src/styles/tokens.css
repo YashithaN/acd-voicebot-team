@@ -1,0 +1,54 @@
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, monospace;
+
+  /* Surface & Neutrals (WCAG AA compliant contrast) */
+  --bg-page: #f4f6fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef2f7;
+  --bg-muted: #e2e8f0;
+
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+
+  --border-subtle: #cbd5e1;
+  --border-strong: #94a3b8;
+
+  /* Brand & Semantic Colors */
+  --brand-600: #1d4ed8;
+  --brand-700: #1e40af;
+  --brand-50: #eff6ff;
+  --brand-200: #bfdbfe;
+
+  --success-700: #15803d;
+  --success-50: #f0fdf4;
+  --success-200: #bbf7d0;
+
+  --warning-700: #a16207;
+  --warning-800: #854d0e;
+  --warning-50: #fefce8;
+  --warning-200: #fde047;
+
+  --danger-700: #b91c1c;
+  --danger-800: #991b1b;
+  --danger-50: #fef2f2;
+  --danger-200: #fecaca;
+
+  --info-700: #0369a1;
+  --info-50: #f0f9ff;
+  --info-200: #bae6fd;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 20px 40px rgba(15, 23, 42, 0.25);
+
+  --focus-ring: 0 0 0 3px rgba(29, 78, 216, 0.45);
+}
