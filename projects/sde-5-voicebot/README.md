@@ -252,7 +252,7 @@ Stopping the lifecycle controller clears the connected buffer.
 
 ## 10. Test Suite Summary
 
-The complete project test suite currently contains **68 passing tests**.
+At Week 2 completion, the project test suite contained **68 passing tests**.
 
 ### Test Coverage
 
@@ -263,7 +263,7 @@ The complete project test suite currently contains **68 passing tests**.
 - **Voice Activity Detection:** Thresholds, minimum speech duration, silence, noise, and invalid inputs.
 - **Bounded Buffer:** Capacity, FIFO retrieval, overflow, dropped chunks, sequence gaps, late chunks, and duplicate chunks.
 
-### Latest Test Result
+### Week 2 Test Result (historical)
 
 ```text
 68 passed, 1 warning
@@ -308,6 +308,60 @@ Expected demonstration results:
 **Week 2:** Device adapter, permission handling, lifecycle controller, mock VAD, bounded buffer, integration tests, and demo completed.
 
 **Latest verification:** 68 tests passed successfully.
+
+**Engineer:** Yashitha N
+**Team:** SDE 5
+**Project:** Academia AI Voice Bot
+
+---
+
+## Week 3 — Speech Events and Shared Transcription Integration
+
+### Implemented Components
+
+- `audio/events.py` — Speech-start, audio-chunk and speech-end events.
+- `audio/pipeline.py` — VAD-based speech event generation.
+- `audio/recovery.py` — Device-loss detection, recovery and cancellation.
+- `speech_to_text/audio_bridge.py` — Connects Week 3 audio events to the shared W2 orchestrator.
+
+### Shared Speech-to-Text Integration
+
+Week 3 reuses the existing W2 components:
+- SpeechToTextOrchestrator
+- FakeTranscriber
+- SpeechToTextAdapter
+- Shared transcript schemas and error handling
+
+No duplicate W2 implementations are introduced.
+
+### Week 3 Test Coverage
+
+- Speech event validation.
+- Audio event ordering.
+- Silence and noise handling.
+- Sequence validation.
+- Device recovery and cancellation.
+- End-to-end transcription integration.
+
+### Demo Verification
+
+Run:
+
+`python week3_demo.py`
+
+Verified results:
+- 4 audio chunks forwarded.
+- 4 transcript events generated.
+- Speech-start and speech-end events generated.
+- Final transcript displayed successfully.
+
+### Latest Complete Test Results
+
+Week 3 tests: **33 passed**
+
+Complete project suite: **140 passed**
+
+The demo uses deterministic mock audio and the shared W2 FakeTranscriber. It does not claim production speech-recognition service integration.
 
 **Engineer:** Yashitha N
 **Team:** SDE 5
