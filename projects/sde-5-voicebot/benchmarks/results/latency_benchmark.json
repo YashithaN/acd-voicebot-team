@@ -1,0 +1,21 @@
+{
+    "benchmark_type": "mock_provider_latency",
+    "provider": "FakeTranscriber",
+    "fixture": "sample_audio.pcm",
+    "fixture_size_bytes": 64000,
+    "fixture_sha256": "489233c3a803b489bb2f542cc5d4301689e966dc2618b78b53554a3d0a512dab",
+    "iterations": 30,
+    "warmup_iterations": 5,
+    "environment": {
+        "python_version": "3.11.9",
+        "platform": "Windows-10-10.0.26300-SP0"
+    },
+    "latency_ms": {
+        "minimum": 0.0594,
+        "maximum": 0.1605,
+        "average": 0.0725,
+        "median": 0.064,
+        "p95": 0.1366
+    },
+    "recorded_at": "2026-12-12T07:51:27.401126+00:00"
+}
