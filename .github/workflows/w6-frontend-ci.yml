@@ -1,0 +1,40 @@
+name: W6 Frontend CI
+
+on:
+  pull_request:
+    branches:
+      - team/sde-5-voicebot
+  push:
+    branches:
+      - feature/yashitha-w6-frontend
+
+jobs:
+  frontend-ci:
+    name: Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/sde-5-voicebot/frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: projects/sde-5-voicebot/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit and component tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
