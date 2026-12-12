@@ -172,8 +172,28 @@ See `.env.example`:
 
 ## 10. Troubleshooting
 
-- **Start Session shows `PERMISSION_DENIED`:** Click **Grant Mic Permission** in the Session & Audio Controls panel before starting a session.
-- **Screen Context appears disabled:** Screen-context sharing is intentionally **OFF by default** for privacy. Check the explicit opt-in checkbox in the Context or Privacy panel to enable it.
-- **`UNSUPPORTED_BACKEND` error appears:** Ensure `VITE_USE_MOCK_ADAPTER` is not set to `false` in `.env` or `.env.local` unless a live backend adapter is configured.
-- **Playwright fails with missing browser executable:** Run `npx playwright install chromium` in `projects/sde-5-voicebot/frontend/`.
-- **Windows sandbox `EPERM: mkdir` on Node commands:** Retry the command once or run `npm install` with network access outside restricted sandboxes.
+### Microphone Permission
+
+- **Permission Denied (`PERMISSION_DENIED`):** Attempting to start a session while permission is `unknown` or `denied` displays the `PERMISSION_DENIED` error banner and guidance note without transitioning out of `idle`.
+- **How to Grant Permission:** In **Session & Audio Controls**, click **Grant Mic Permission** so the **Microphone Permission** badge updates to **Granted**.
+- **How to Retry After Granting:** Once **Granted**, click **Start Session** again to begin capture (you do not need to reload the page).
+- **Mock Mode vs. Real Microphone Access:** In Mock Mode, `MockVoicebotAdapter` simulates `unknown`, `granted`, and `denied` states matching the Python `MockAudioDevice` contract—no physical microphone or browser `getUserMedia` prompt is used. Real microphone capture requires wiring a live browser audio adapter implementing `VoicebotServiceAdapter`.
+
+### Offline & Backend Availability
+
+- **Offline Mode Behavior:** When the browser goes offline (`offline` event) or **Simulate Offline** is toggled in Mock Simulation Controls, the **Offline Mode** warning banner appears, **Stream Connection** switches to `offline`, and **Start Session**, **Resume**, and **Retry** are blocked with an `OFFLINE` safe error until online connectivity is restored.
+- **When Backend Is Unavailable:** The current repository provides local Python modules without an HTTP/WebSocket server. If `VITE_USE_MOCK_ADAPTER=false` is set without a wired backend, `FutureBackendAdapter` intentionally fails safely with `UNSUPPORTED_BACKEND` instead of calling invented endpoints.
+- **Using Mock Mode Without a Backend:** Leave `VITE_USE_MOCK_ADAPTER` unset or `true` (default) to run all UI workflows, transcript fixtures, and approval gates locally using `MockVoicebotAdapter`.
+- **Configuring a Future Backend:** Implement `VoicebotServiceAdapter` in `src/adapters/VoicebotAdapter.ts` against documented backend endpoints, then set `VITE_USE_MOCK_ADAPTER=false`, `VITE_API_BASE_URL`, and `VITE_WS_URL` in `.env.local`.
+
+### Reconnection & Event Replay
+
+- **Connection Lost & Reconnection Attempts:** When stream connectivity drops, `connectionState` switches to `reconnecting` and `reconnectAttempts` increments in the **Stream Connection** badge (`connected (<N> retries)` upon recovery).
+- **Event Replay & Duplicate Deduplication:** Upon reconnection, any replayed transcript events carrying an already-processed `event_id` are ignored idempotently by `TranscriptAccumulator`, incrementing the **replay duplicates ignored** badge in the Live Transcript Timeline without creating duplicate entries or downgrading finalized segments.
+- **If Reconnection Does Not Recover:** If a workflow stage enters `timed_out` or `failed` with a retryable error (`TIMEOUT` or `PROVIDER_ERROR`), click **Retry** in the error banner (or **Retry Timed-Out Step** in **Workflow Progress**). If the session remains stuck or unrecoverable, click **Stop** and then **New Session** to reset cleanly to `idle`.
+
+### Environment & Tooling Notes
+
+- **Screen Context Appears Disabled:** Screen-context sharing is intentionally **OFF by default** for privacy. Check the explicit opt-in checkbox in **Context & Grounding Sources** or **Privacy & Safety Controls** to enable it.
+- **Playwright Missing Browser Executable:** Run `npx playwright install chromium` in `projects/sde-5-voicebot/frontend/`.
+- **Windows Sandbox `EPERM: mkdir` on Node Commands:** Retry the command once or run `npm install` with network access outside restricted sandboxes.
