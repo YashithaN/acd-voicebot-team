@@ -1,0 +1,123 @@
+{
+  "approval_decisions": [
+    {
+      "actor": "harshitha",
+      "advance_clock_ms": 0,
+      "decision": "approved",
+      "reason": "Confirmed",
+      "step_id": "step-remind"
+    }
+  ],
+  "clock_start_ms": 1700000000000,
+  "clock_step_ms": 100,
+  "expected_audit_event_types": [
+    "workflow_created",
+    "validation_succeeded",
+    "step_execution_started",
+    "step_execution_succeeded",
+    "checkpoint_created",
+    "approval_requested",
+    "checkpoint_created",
+    "approval_approved",
+    "workflow_resumed",
+    "step_execution_started",
+    "step_execution_succeeded",
+    "checkpoint_created",
+    "checkpoint_created",
+    "workflow_succeeded"
+  ],
+  "expected_final_state": "succeeded",
+  "expected_outputs": {
+    "step-lookup": {
+      "course_code": "CS-402",
+      "mode": "mock",
+      "summary": "CS-402 Lab Milestone: Voicebot integration review is scheduled for Friday 16:00 IST.",
+      "topic": "lab_deadline"
+    },
+    "step-remind": {
+      "course_code": "CS-402",
+      "day": "Friday",
+      "duration_minutes": 45,
+      "mode": "mock",
+      "reminder_id": "rem-cs-402-friday",
+      "status": "scheduled_mock",
+      "title": "CS-402 Lab Prep"
+    }
+  },
+  "expected_step_outcomes": {
+    "step-lookup": {
+      "error_code": null,
+      "status": "completed",
+      "tool_id": "lookup_academic_notes"
+    },
+    "step-remind": {
+      "error_code": null,
+      "status": "completed",
+      "tool_id": "create_study_reminder"
+    }
+  },
+  "fixture_version": "1.0",
+  "granted_scopes": [
+    "notes:read",
+    "reminders:write"
+  ],
+  "name": "CS-402 Study Reminder Flow",
+  "recorded_timestamps_ms": [
+    1700000000000,
+    1700000000100,
+    1700000000500,
+    1700000000800,
+    1700000001000,
+    1700000001300,
+    1700000001500,
+    1700000001900,
+    1700000002000,
+    1700000002400,
+    1700000002700,
+    1700000002900,
+    1700000003300,
+    1700000003400
+  ],
+  "session_id": "replay-session-1",
+  "steps": [
+    {
+      "arguments": {
+        "course_code": "CS-402",
+        "topic": "lab_deadline"
+      },
+      "depends_on": [],
+      "description": "",
+      "idempotency_key": "wf-replay-approved-lookup",
+      "max_retries": 1,
+      "permission_scopes": [],
+      "requires_approval": null,
+      "step_id": "step-lookup",
+      "target_resource": "mock://local",
+      "timeout_seconds": null,
+      "title": "Lookup Notes",
+      "tool_id": "lookup_academic_notes"
+    },
+    {
+      "arguments": {
+        "course_code": "CS-402",
+        "day": "Friday",
+        "duration_minutes": 45,
+        "title": "CS-402 Lab Prep"
+      },
+      "depends_on": [
+        "step-lookup"
+      ],
+      "description": "",
+      "idempotency_key": "wf-replay-approved-remind",
+      "max_retries": 0,
+      "permission_scopes": [],
+      "requires_approval": null,
+      "step_id": "step-remind",
+      "target_resource": "mock://planner/reminders",
+      "timeout_seconds": null,
+      "title": "Create Study Reminder",
+      "tool_id": "create_study_reminder"
+    }
+  ],
+  "workflow_id": "wf-replay-approved"
+}
