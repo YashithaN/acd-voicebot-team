@@ -153,8 +153,11 @@ class SpeechToTextOrchestrator:
                 event.segment.session_id = session_id
                 event.segment.correlation_id = correlation_id
 
-                if event.segment.confidence < self.confidence_threshold:
-                    continue
+                if (
+                   event.event_type == "finalized"
+                   and event.segment.confidence < self.confidence_threshold
+                ):
+                   continue
 
             self.accumulator.add_event(event)
             accepted_events.append(event)
