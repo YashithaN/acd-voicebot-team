@@ -51,8 +51,8 @@ external API credentials.
 
 ## Results
 
-Current implementation results:
+Latest full-suite local verification:
 
 - Golden cases: 14 passed.
-- Relevant reasoning, validation, adapter, and prompt tests: 45 passed.
-- Full pytest suite: 99 passed.
+- Failed tests: 0.
+- Full pytest suite: 221 passed.

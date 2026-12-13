@@ -1,4 +1,4 @@
-# Week 4 – Per-Stage Latency Instrumentation
+# Week 4 - Per-Stage Latency Instrumentation
 
 ## 1. Objective
 
@@ -18,11 +18,11 @@ The decorator logs the stage name and execution duration without recording funct
 
 The following five stages have been instrumented:
 
-1. Context Building – Measures filtering, ranking, deduplication and preparation of context.
-2. Prompt Construction – Measures the creation of prompts with trusted instructions and untrusted context.
-3. Mock Reasoning – Measures deterministic reasoning using available context.
-4. LLM Completion – Measures the overall completion operation, including client processing and retries.
-5. Result Validation – Measures validation of the generated reasoning result and its evidence references.
+1. Context Building - Measures filtering, ranking, deduplication and preparation of context.
+2. Prompt Construction - Measures the creation of prompts with trusted instructions and untrusted context.
+3. Mock Reasoning - Measures deterministic reasoning using available context.
+4. LLM Completion - Measures the overall completion operation, including client processing and retries.
+5. Result Validation - Measures validation of the generated reasoning result and its evidence references.
 
 Prompt construction is measured when `build_prompt()` is invoked. It is not necessarily executed in every mock-mode request.
 
@@ -53,12 +53,13 @@ Four dedicated latency tests verify:
 - Function return values remain unchanged.
 - Sensitive function arguments are not included in latency logs.
 
-The complete project test suite completed successfully:
-
-- Total tests passed: 103
+Latest full-suite verification:
+- Total tests passed: 221
 - Failed tests: 0
-- Execution time: 0.70 seconds
+- Execution time: 1.81 seconds
 - Git whitespace validation: `git diff --check` passed.
+
+These results reflect the latest local test run and are not a claim that GitHub Actions has passed.
 
 ## 8. Limitations
 
