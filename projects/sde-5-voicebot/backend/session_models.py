@@ -107,6 +107,7 @@ class SessionRecord(BaseModel):
     correlation_id: str = Field(min_length=1, max_length=128)
     version: int = Field(default=1, ge=1)
     mock_mode: bool = True
+    owner_id: str = Field(default="local-dev", min_length=1, max_length=64)
     failure_code: str | None = None
 
     @field_validator("created_at", "updated_at", "expires_at")

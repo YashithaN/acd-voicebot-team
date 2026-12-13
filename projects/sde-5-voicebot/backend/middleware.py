@@ -1,7 +1,8 @@
-"""ASGI middleware for request_id and correlation_id propagation."""
+"""ASGI middleware for request_id, correlation_id, and request body size limits."""
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from typing import Any, Callable, MutableMapping
@@ -46,11 +47,16 @@ def get_request_identifiers(request: Request) -> tuple[str, str]:
     return request_id, correlation_id
 
 
-class RequestContextMiddleware:
-    """Pure ASGI middleware attaching request_id and correlation_id to every request."""
+class _BodyTooLargeError(Exception):
+    """Internal signal when incoming request body exceeds max_body_bytes."""
 
-    def __init__(self, app: Any) -> None:
+
+class RequestContextMiddleware:
+    """Pure ASGI middleware attaching IDs and enforcing request body size limits."""
+
+    def __init__(self, app: Any, max_body_bytes: int = 65536) -> None:
         self.app = app
+        self.max_body_bytes = max_body_bytes
 
     async def __call__(
         self,
@@ -89,7 +95,55 @@ class RequestContextMiddleware:
                 message["headers"] = raw_headers
             await send(message)
 
+        async def _send_body_too_large() -> None:
+            payload = json.dumps(
+                {
+                    "code": "INVALID_INPUT",
+                    "message": "Request body exceeds the configured size limit.",
+                    "message_safe_for_user": "Request body exceeds the configured size limit.",
+                    "retryable": False,
+                    "correlation_id": correlation_id,
+                    "request_id": request_id,
+                    "details_redacted": {"max_request_body_bytes": self.max_body_bytes},
+                }
+            ).encode("utf-8")
+            await send_with_identifiers(
+                {
+                    "type": "http.response.start",
+                    "status": 413,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(payload)).encode("latin-1")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": payload})
+
         try:
-            await self.app(scope, receive, send_with_identifiers)
+            content_length_raw = headers.get("content-length")
+            if content_length_raw is not None:
+                try:
+                    if int(content_length_raw) > self.max_body_bytes:
+                        await _send_body_too_large()
+                        return
+                except ValueError:
+                    pass
+
+            bytes_seen = 0
+
+            async def limited_receive() -> MutableMapping[str, Any]:
+                nonlocal bytes_seen
+                message = await receive()
+                if message.get("type") == "http.request":
+                    chunk = message.get("body", b"")
+                    bytes_seen += len(chunk)
+                    if bytes_seen > self.max_body_bytes:
+                        raise _BodyTooLargeError()
+                return message
+
+            try:
+                await self.app(scope, limited_receive, send_with_identifiers)
+            except _BodyTooLargeError:
+                await _send_body_too_large()
         finally:
             reset_request_context(tokens)

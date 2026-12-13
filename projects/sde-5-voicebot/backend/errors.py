@@ -264,7 +264,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             "Handled backend error",
             extra={"extra_data": {"code": exc.code.value, "status_code": exc.status_code}},
         )
-        return build_error_response(
+        response = build_error_response(
             request,
             code=exc.code,
             message_safe_for_user=exc.message_safe_for_user,
@@ -272,6 +272,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             details_redacted=exc.details_redacted,
         )
+        if exc.status_code == 429 and "retry_after_seconds" in exc.details_redacted:
+            response.headers["Retry-After"] = str(exc.details_redacted["retry_after_seconds"])
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def handle_request_validation_error(

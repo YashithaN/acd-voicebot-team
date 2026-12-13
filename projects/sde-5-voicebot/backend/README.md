@@ -2,31 +2,29 @@
 
 ## Overview
 
-FastAPI backend for Workstream 5 (Backend & Sessions), running in deterministic **mock mode** by default with in-memory storage, explicit session lifecycle management, and zero external credentials.
+FastAPI backend for Workstream 5 (Backend & Sessions), running in deterministic **mock mode** by default with in-memory session and event storage, module gateways, local authorization, rate limiting, and zero external credentials.
 
 ## Structure
 
 - `main.py` — `create_app()` FastAPI factory and ASGI `app`
 - `__main__.py` — Single-command mock-mode launcher (`python -m backend`)
-- `routes.py` — System routes (`/health`, `/ready`) and session lifecycle endpoints (`/sessions/*`)
+- `routes.py` — Health (`/health`, `/ready`), session lifecycle (`/sessions/*`), event streaming/replay, and mock pipeline (`/sessions/{session_id}/process`)
 - `session_models.py` — `SessionState`, `LEGAL_TRANSITIONS`, `SessionRecord`, `CreateSessionRequest`, `SessionResponse`
-- `sessions.py` — `SessionManager` enforcing transitions, idempotency, expiry, and per-session locking
-- `repository.py` — `SessionRepositoryProtocol` and `InMemorySessionRepository` (copy-isolated, version-checked)
+- `sessions.py` — `SessionManager` enforcing lifecycle transitions, idempotency, expiry, events, and gateway orchestration
+- `events.py` — `SessionEvent`, `SessionEventType`, `InMemoryEventRepository`, bounded retention, and SSE/cursor replay
+- `repository.py` — `SessionRepositoryProtocol` and `InMemorySessionRepository`
+- `gateways.py` — Module gateways (`audio`, `transcription`, `reasoning`, `workflow`) and `GatewayRegistry`
+- `security.py` — Local development authorization boundary (`auth_mode`) and `InMemoryRateLimiter`
 - `config.py` — `AppSettings` and `load_settings()` with fail-closed validation
-- `middleware.py` — `RequestContextMiddleware` (`X-Request-ID` & `X-Correlation-ID`)
+- `middleware.py` — `RequestContextMiddleware` (`X-Request-ID`, `X-Correlation-ID`, `max_request_body_bytes`)
 - `logging_utils.py` — Structured JSON logging with contextvar propagation & redaction
-- `errors.py` — Standardized `ErrorEnvelope` compatible with W6 `SafeError` and domain mappers
-- `gateways.py` — Module gateway interfaces (`audio`, `transcription`, `reasoning`, `workflow`)
+- `errors.py` — Standardized `ErrorEnvelope` compatible with W6 `SafeError`
 
 ---
 
-## Session Lifecycle Overview
-
-Every session is stored in `InMemorySessionRepository` with timezone-aware UTC timestamps (`created_at`, `updated_at`, `expires_at`), an optimistic concurrency `version` counter, and its originating `correlation_id`.
+## Session Lifecycle & Transition Table
 
 Exact lifecycle states: `created`, `active`, `paused`, `stopping`, `completed`, `failed`, `expired`.
-
-### State Transition Table
 
 | Current State | Permitted Next States | Terminal? |
 |---|---|---|
@@ -38,55 +36,67 @@ Exact lifecycle states: `created`, `active`, `paused`, `stopping`, `completed`, 
 | `failed` | *(none)* | Yes |
 | `expired` | *(none)* | Yes |
 
-- Direct transitions from `created`, `active`, or `paused` to `completed` are **forbidden**; stopping always passes through `stopping -> completed` (or `stopping -> failed` if stop cleanup fails).
-- Illegal transitions return HTTP `409` with the standardized `ErrorEnvelope` (`code="INVALID_INPUT"`, `retryable=False`).
+- Direct transitions to `completed` from `created`, `active`, or `paused` are forbidden (`stopping -> completed` is required).
+- Illegal transitions return HTTP `409` with `ErrorEnvelope` (`code="INVALID_INPUT"`, `retryable=False`).
 
 ---
 
-## API Endpoints & Example Requests
+## Event System, Replay & Reconnect
 
-- `GET /health` — Application liveness & mock-mode status
-- `GET /ready` — Component readiness (`ready_mock` vs `awaiting_connection`)
-- `POST /sessions` — Create a session in `created` state (`201 Created`, or `200 OK` on `Idempotency-Key` replay)
-- `GET /sessions/{session_id}` — Fetch current session state (updates to `expired` if TTL elapsed)
-- `POST /sessions/{session_id}/start` — `created -> active`
-- `POST /sessions/{session_id}/pause` — `active -> paused`
-- `POST /sessions/{session_id}/resume` — `paused -> active`
-- `POST /sessions/{session_id}/stop` — `created | active | paused -> stopping -> completed`
+Every session maintains an independent, thread-safe, monotonically sequenced (`1, 2, 3, ...`) history of `SessionEvent` records (`event_id`, `session_id`, `sequence_id`, `event_type`, `timestamp`, `correlation_id`, `payload`).
 
-Example PowerShell requests (assuming the server is running on `http://127.0.0.1:8000`):
+- **SSE Stream:** `GET /sessions/{session_id}/events` (`text/event-stream`)
+  - Supports `Last-Event-ID` header or `?after_sequence=<int>` query cursor.
+  - Supports `?follow=true|false` and `?max_events=<int>` for bounded replay or snapshot reads.
+- **JSON Replay:** `GET /sessions/{session_id}/events/history`
+  - Accepts `Last-Event-ID` or `?after_sequence=<int>` and returns `EventReplayResponse`.
+- **No Missing or Duplicate Events:** `subscribe_with_replay()` atomically captures missed events and registers a live subscriber queue under the stream lock, deduplicating any live event whose `sequence_id` was already replayed.
+- **Expired History Detection:** Bounded by `event_retention_max_per_session` (default `500`) and `event_retention_ttl_seconds` (default `1800`). Requesting `after_sequence` older than retained history returns HTTP `410` (`ErrorEnvelope` with `details_redacted.reason = "event_history_expired"`).
+
+Example PowerShell SSE / replay calls:
 
 ```powershell
-$headers = @{ "X-Correlation-ID" = "corr-demo-001" }
-$session = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions" -Headers $headers -ContentType "application/json" -Body "{}"
-$id = $session.session_id
+# Replay missed events after sequence 2
+Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/sessions/$id/events/history?after_sequence=2"
 
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions/$id/start" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions/$id/pause" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions/$id/resume" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions/$id/stop" -Headers $headers
+# Read SSE replay snapshot with Last-Event-ID
+Invoke-WebRequest -Method Get -Uri "http://127.0.0.1:8000/sessions/$id/events?follow=false" -Headers @{ "Last-Event-ID" = "2" }
 ```
 
 ---
 
-## Idempotency Behavior
+## Module Gateways & Mock vs Real Integration Status
 
-W5 distinguishes **idempotent repetition** (safe retries of the same command when already in the command's target state) from **illegal transitions**:
+`GET /ready` aggregates health across all modules and distinguishes:
 
-- `POST /sessions` with an `Idempotency-Key` header returns the existing session (`idempotent_replay: true`) if repeated with matching parameters; reusing the same key with different parameters returns `409 INVALID_INPUT`.
-- Repeating `start` on an already `active` session returns the current `active` session without restarting or incrementing `version` (`idempotent_replay: true`).
-- Repeating `pause` on an already `paused` session returns the current `paused` session without bumping `version`.
-- Repeating `resume` on an already `active` session returns the current `active` session without bumping `version`.
-- Repeating `stop` on an already `completed` session returns the `completed` session without running stop cleanup again or bumping `version`.
-- Calling `start` on `paused`, `pause` on `created`, `resume` on `created`, or any lifecycle command on `failed`/`expired` is **illegal** and returns `409 INVALID_INPUT`.
+- `mock_components`: Active mock implementations (`audio` via W1 `MockAudioDevice`/`MockVAD`/`BoundedAudioBuffer`, `transcription` via W2 `FakeTranscriber`/`SpeechToTextOrchestrator`, `session_repository`).
+- `connected_components`: Production-connected modules (`[]` in default mock mode).
+- `awaiting_connection`: Unmerged team modules (`reasoning` for W3 `context_reasoning`, `workflow` for W4 `workflow`). Both provide deterministic mock fallbacks (`integration_mode="mock_fallback"`) for `POST /sessions/{session_id}/process` without claiming real modules are connected.
+- `unavailable_components`: Components reporting `unavailable` (causes `GET /ready` to return HTTP `503` `not_ready`).
+
+End-to-end mock pipeline example (`POST /sessions/{session_id}/process`):
+
+```powershell
+$pcm = [Convert]::ToBase64String([byte[]](1,0,2,0,3,0,4,0))
+$body = @{ chunk_id = "chunk-001"; sequence_id = 0; audio_base64 = $pcm } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/sessions/$id/process" -ContentType "application/json" -Body $body
+```
 
 ---
 
-## Expiry Behavior
+## Authorization, Rate Limits & Payload Limits
 
-- At creation, `expires_at = created_at + timedelta(seconds=session_ttl_seconds)` (default `1800`, configurable via `VOICEBOT_SESSION_TTL_SECONDS` or optional `ttl_seconds` in `POST /sessions`).
-- Every `get_session` and lifecycle operation checks `now >= expires_at` atomically inside `InMemorySessionRepository` and `SessionManager` before acting.
-- Once expired, non-terminal sessions (`created`, `active`, `paused`) transition to `expired` (`version += 1`) and cannot be started, paused, resumed, or completed.
+- **Authorization Boundary:**
+  - Public probes: `GET /health`, `GET /ready`.
+  - Protected routes: `/sessions`, `/sessions/{id}/*`, `/sessions/{id}/events*`.
+  - `VOICEBOT_AUTH_MODE=mock_open` (default): defaults missing `Authorization` to local principal `local-dev`, enforces session `owner_id` isolation (`403 PERMISSION_DENIED`), and rejects malformed `Authorization` headers (`401 PERMISSION_DENIED`).
+  - `VOICEBOT_AUTH_MODE=bearer_token` (with `VOICEBOT_LOCAL_AUTH_TOKEN`): requires `Authorization: Bearer <token>` on all protected routes (`401 PERMISSION_DENIED` otherwise).
+- **Rate Limiting:** Sliding-window `InMemoryRateLimiter` (`VOICEBOT_RATE_LIMIT_ENABLED=true`, `VOICEBOT_RATE_LIMIT_CREATE_PER_MIN=60`, `VOICEBOT_RATE_LIMIT_LIFECYCLE_PER_MIN=120`) returns HTTP `429` (`code="PROVIDER_ERROR"`, `retryable=True`, `Retry-After` header).
+- **Size & Validation Limits:**
+  - `VOICEBOT_MAX_REQUEST_BODY_BYTES=65536` → HTTP `413 INVALID_INPUT`.
+  - `VOICEBOT_MAX_EVENT_PAYLOAD_BYTES=16384` → HTTP `413 INVALID_INPUT`.
+  - Malformed JSON / extra fields → HTTP `422 INVALID_INPUT`.
+- **Redaction:** Structured JSON logs propagate `request_id` and `correlation_id` while redacting tokens, credentials, `audio_base64`, `audio_data`, `transcript`, `text`, and PII.
 
 ---
 
@@ -101,6 +111,6 @@ From `projects/sde-5-voicebot/`:
 # Launch in mock mode (single command)
 ..\..\.venv\Scripts\python.exe -m backend
 
-# Run the complete test suite (W1/W2 + W5 foundation + W5 session lifecycle)
+# Run complete test suite
 ..\..\.venv\Scripts\python.exe -m pytest -v
 ```
