@@ -79,3 +79,22 @@ def test_duplicate_content_is_removed_and_newest_copy_is_kept():
     result = builder.build(make_context([older, newer]), now=NOW)
 
     assert [item.item_id for item in result.items] == ["newer"]
+
+
+def test_context_builder_redacts_content_and_query_before_processing():
+    item = make_item(
+        "private",
+        "Project status: active person@example.org token=secret-value",
+        NOW,
+    )
+    result = ContextBuilder().build(
+        make_context([item]),
+        question="What is the status for person@example.org?",
+        now=NOW,
+    )
+
+    assert result.items[0].content == (
+        "Project status: active [REDACTED] token=[REDACTED]"
+    )
+    assert result.items[0].item_id == item.item_id
+    assert result.items[0].source == item.source

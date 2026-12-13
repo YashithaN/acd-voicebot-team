@@ -27,7 +27,7 @@ def test_valid_result_accepted():
     request = make_request()
     result = ReasoningResult(
         request_id=request.request_id,
-        answer="The project is in progress.",
+        answer="Based on the available context: Project status: in progress",
         grounded_item_ids=["item-003"],
         confidence=0.9,
         prompt_version=request.prompt_version,
@@ -89,4 +89,22 @@ def test_ungrounded_non_no_evidence_answer_rejected():
         mode="mock",
     )
     with pytest.raises(ValueError, match="explicit no-evidence"):
+        validate_result(request, result)
+
+
+def test_unsupported_claim_is_rejected_even_with_high_confidence():
+    request = make_request()
+    result = ReasoningResult(
+        request_id=request.request_id,
+        answer=(
+            "Based on the available context: Project status: in progress. "
+            "The release date is Friday."
+        ),
+        grounded_item_ids=["item-003"],
+        confidence=1.0,
+        prompt_version=request.prompt_version,
+        mode="mock",
+    )
+
+    with pytest.raises(ValueError, match="unsupported"):
         validate_result(request, result)

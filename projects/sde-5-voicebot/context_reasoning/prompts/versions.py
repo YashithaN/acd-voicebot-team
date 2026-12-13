@@ -2,6 +2,9 @@
 
 from typing import Final
 
+from ..latency import measure_latency
+from ..privacy import redact_sensitive_text
+
 
 PROMPT_VERSION: Final[str] = "v1"
 
@@ -20,13 +23,16 @@ def _escape_untrusted(text: str) -> str:
     return text.strip().replace("<", "&lt;").replace(">", "&gt;")
 
 
+@measure_latency("prompt_construction")
 def build_prompt(question: str, untrusted_context: list[str]) -> str:
     """Build a v1 prompt while clearly separating untrusted content."""
 
-    safe_question = _escape_untrusted(question)
+    safe_question = _escape_untrusted(redact_sensitive_text(question))
 
     context_block = "\n".join(
-        f"<untrusted_context_item>{_escape_untrusted(item)}</untrusted_context_item>"
+        "<untrusted_context_item>"
+        f"{_escape_untrusted(redact_sensitive_text(item))}"
+        "</untrusted_context_item>"
         for item in untrusted_context
     )
 

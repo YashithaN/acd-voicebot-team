@@ -1,12 +1,15 @@
 
 """Validation helpers for W3 context, reasoning, and workflow proposals."""
 
+from .latency import measure_latency
+from .reasoning_rules import expected_mock_answer
 from .schemas import (
     ReasoningRequest,
     ReasoningResult,
     ScreenContext,
     WorkflowProposal,
 )
+from .session import ConsentRevokedError, ContextSession
 
 
 def is_context_valid(context: ScreenContext) -> bool:
@@ -14,14 +17,25 @@ def is_context_valid(context: ScreenContext) -> bool:
     if getattr(context, "_invalidated", False):
         return False
     session = getattr(context, "_consent_session", None)
-    if session is not None and hasattr(session, "is_context_active"):
-        return bool(session.is_context_active(context))
+    if session is not None:
+        if isinstance(session, ContextSession):
+            try:
+                session.context_generation(context)
+                return True
+            except ConsentRevokedError:
+                return False
+        if hasattr(session, "is_context_active"):
+            return bool(session.is_context_active(context))
     return True
 
 
 def assert_context_valid(context: ScreenContext) -> ScreenContext:
     """Ensure a ScreenContext has not been invalidated by consent withdrawal."""
     if not is_context_valid(context):
+        if isinstance(getattr(context, "_consent_session", None), ContextSession):
+            raise ConsentRevokedError(
+                "Context is not active in this consent session."
+            )
         raise ValueError(
             "Screen context is invalid because capture consent was withdrawn."
         )
@@ -40,6 +54,7 @@ def validate_request(request: ReasoningRequest) -> ReasoningRequest:
     return request
 
 
+@measure_latency("result_validation")
 def validate_result(
     request: ReasoningRequest,
     result: ReasoningResult,
@@ -75,6 +90,17 @@ def validate_result(
             raise ValueError(
                 "Result without grounded_item_ids must return an explicit no-evidence response."
             )
+
+    expected_answer, expected_ids = expected_mock_answer(request)
+    if result.grounded_item_ids != expected_ids:
+        raise ValueError(
+            "Result references do not match the selected context evidence."
+        )
+
+    if result.answer != expected_answer:
+        raise ValueError(
+            "Result answer includes unsupported or incomplete claims."
+        )
 
     assert_context_valid(request.context)
     return result

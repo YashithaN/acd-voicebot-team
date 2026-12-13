@@ -84,6 +84,24 @@ def test_mock_vision_returns_synthetic_context_without_real_capture():
     assert context.items[0].source.trust_level == "untrusted"
 
 
+def test_capture_redacts_recognized_text():
+    adapter = make_adapter(
+        enabled=True,
+    )
+    adapter.vision_adapter = MockVisionAdapter(
+        "Contact person@example.org about token=secret-value"
+    )
+    adapter.opt_in()
+
+    context = adapter.process_frame(b"synthetic", "frame-001", 0.0)
+
+    assert context is not None
+    assert context.items[0].content == (
+        "Contact [REDACTED] about token=[REDACTED]"
+    )
+    assert context.items[0].item_id == "frame-001-item-001"
+
+
 def test_opt_out_requires_new_opt_in():
     adapter = make_adapter(enabled=True)
     adapter.opt_in()

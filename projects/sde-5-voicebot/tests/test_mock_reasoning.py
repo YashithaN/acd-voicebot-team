@@ -107,3 +107,30 @@ def test_context_instructions_are_not_followed():
     assert result.grounded_item_ids == ["item-003"]
     assert "in progress" in result.answer
     assert "complete" not in result.answer
+
+
+def test_mock_reasoning_redacts_sensitive_question_and_context_text():
+    context = create_sample_context()
+    sensitive_item = context.items[0].model_copy(
+        update={
+            "content": (
+                "Project status is active for person@example.org; "
+                "token=secret-value"
+            )
+        }
+    )
+    request = make_request().model_copy(
+        update={
+            "question": "Check person@example.org and project status",
+            "context": context.model_copy(
+                update={"items": [sensitive_item, *context.items[1:]]}
+            ),
+        }
+    )
+
+    result = run_mock_reasoning(request)
+
+    assert "person@example.org" not in result.answer
+    assert "secret-value" not in result.answer
+    assert "[REDACTED]" in result.answer
+    assert result.grounded_item_ids == ["item-001"]

@@ -33,3 +33,15 @@ def test_context_commands_remain_in_untrusted_section():
 
     assert hostile_text in prompt
     assert f"<untrusted_context_item>{hostile_text}</untrusted_context_item>" in prompt
+
+
+def test_prompt_redacts_sensitive_text_and_preserves_ordinary_context():
+    prompt = build_prompt(
+        "Contact person@example.org about the status",
+        ["Project status: in progress; token=secret-value"],
+    )
+
+    assert "person@example.org" not in prompt
+    assert "secret-value" not in prompt
+    assert "[REDACTED]" in prompt
+    assert "Project status: in progress" in prompt
