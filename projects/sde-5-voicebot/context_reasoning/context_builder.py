@@ -11,6 +11,7 @@ import math
 import re
 
 from .schemas import ContextItem, ScreenContext
+from .validation import is_context_valid
 
 
 class ContextBuildError(ValueError):
@@ -53,6 +54,11 @@ class ContextBuilder:
         now: datetime | None = None,
     ) -> ScreenContext:
         """Return a new context containing only fresh, unique, budgeted items."""
+        if not is_context_valid(context):
+            raise ContextBuildError(
+                "Cannot build context because capture consent was withdrawn."
+            )
+
         current_time = now or datetime.now(timezone.utc)
         if current_time.tzinfo is None:
             raise ContextBuildError("Current time must include a timezone.")
@@ -93,7 +99,7 @@ class ContextBuilder:
             seen_content.add(normalized_content)
             tokens_used += item_tokens
 
-        return ScreenContext(
+        derived = ScreenContext(
             context_id=context.context_id,
             frame_id=context.frame_id,
             items=selected,
@@ -102,6 +108,17 @@ class ContextBuilder:
             frame_height_px=context.frame_height_px,
             created_at=current_time,
         )
+        session = getattr(context, "_consent_session", None)
+        if session is not None and hasattr(session, "register_derived_context"):
+            try:
+                return session.register_derived_context(context, derived)
+            except ValueError as error:
+                raise ContextBuildError(str(error)) from error
+        if not is_context_valid(context):
+            raise ContextBuildError(
+                "Cannot build context because capture consent was withdrawn."
+            )
+        return derived
 
     @staticmethod
     def _created_at_utc(item: ContextItem) -> datetime:

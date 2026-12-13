@@ -15,13 +15,18 @@ Do not claim to have captured or inspected a real screen.
 """.strip()
 
 
+def _escape_untrusted(text: str) -> str:
+    """Escape delimiter tag characters in untrusted inputs."""
+    return text.strip().replace("<", "&lt;").replace(">", "&gt;")
+
+
 def build_prompt(question: str, untrusted_context: list[str]) -> str:
     """Build a v1 prompt while clearly separating untrusted content."""
 
-    safe_question = question.strip()
+    safe_question = _escape_untrusted(question)
 
     context_block = "\n".join(
-        f"<untrusted_context_item>{item}</untrusted_context_item>"
+        f"<untrusted_context_item>{_escape_untrusted(item)}</untrusted_context_item>"
         for item in untrusted_context
     )
 

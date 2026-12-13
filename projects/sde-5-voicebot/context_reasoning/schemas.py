@@ -9,12 +9,14 @@ Real screen capture is disabled by default.
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Callable, Generator, Literal
+import math
+from typing import Any, Callable, Generator, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     field_validator,
     model_validator,
 )
@@ -178,6 +180,10 @@ class ScreenContext(SchemaBase):
         description="UTC timestamp when context was created.",
     )
 
+    _consent_session: object | None = PrivateAttr(default=None)
+    _consent_generation: int | None = PrivateAttr(default=None)
+    _invalidated: bool = PrivateAttr(default=False)
+
     @model_validator(mode="after")
     def validate_unique_item_ids(self):
         """Ensure context item IDs are unique within this context."""
@@ -272,3 +278,197 @@ class ReasoningResult(SchemaBase):
             raise ValueError("Grounded item IDs must be unique.")
 
         return value
+
+
+def _validate_json_value(value: Any, path: str) -> Any:
+    """Ensure action parameter values are safe, deterministic JSON primitives."""
+    if value is None or isinstance(value, (bool, str, int)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"Parameter '{path}' must be a finite number.")
+        return value
+    if isinstance(value, list):
+        return [_validate_json_value(item, f"{path}[]") for item in value]
+    if isinstance(value, dict):
+        validated: dict[str, Any] = {}
+        for key, item in value.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"Parameter '{path}' keys must be non-empty strings.")
+            validated[key.strip()] = _validate_json_value(item, f"{path}.{key.strip()}")
+        return validated
+    raise ValueError(
+        f"Parameter '{path}' contains unsupported type '{type(value).__name__}'."
+    )
+
+
+class WorkflowProposal(SchemaBase):
+    """
+    Schema-validated proposal handed off from context reasoning to the workflow layer.
+
+    Newly created proposals start in the ``pending`` approval state and must retain
+    non-empty supporting source references.
+    """
+
+    proposal_id: str = Field(
+        min_length=1,
+        description="Unique identifier for this workflow proposal.",
+    )
+
+    reasoning_id: str = Field(
+        min_length=1,
+        description="Originating reasoning request or session ID.",
+    )
+
+    session_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Optional session identifier associated with this proposal.",
+    )
+
+    proposed_action: str = Field(
+        min_length=1,
+        description="Identifier of the proposed workflow action.",
+    )
+
+    action_parameters: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Parameters for the proposed workflow action.",
+    )
+
+    supporting_item_ids: list[str] = Field(
+        min_length=1,
+        description="Context item IDs supporting this proposal.",
+    )
+
+    source_references: list[SourceReference] = Field(
+        min_length=1,
+        description="Source references preserved from supporting observations.",
+    )
+
+    explanation: str = Field(
+        min_length=1,
+        description="Grounded explanation for the proposed action.",
+    )
+
+    approval_status: Literal["pending", "approved", "rejected"] = Field(
+        default="pending",
+        description="Approval gate status; proposals must start as pending.",
+    )
+
+    created_at: datetime = Field(
+        default_factory=_utc_now,
+        description="UTC timestamp when the proposal was created.",
+    )
+
+    @field_validator("action_parameters")
+    @classmethod
+    def validate_action_parameters(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Validate parameter keys and restrict values to JSON-safe primitives."""
+        return _validate_json_value(value, "action_parameters")
+
+    @field_validator("supporting_item_ids")
+    @classmethod
+    def validate_supporting_item_ids(cls, value: list[str]) -> list[str]:
+        """Require non-empty, unique supporting context item IDs."""
+        cleaned = [item.strip() for item in value]
+        if any(not item for item in cleaned):
+            raise ValueError("Supporting item IDs must not be empty.")
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError("Supporting item IDs must be unique.")
+        return cleaned
+
+    @field_validator("source_references")
+    @classmethod
+    def validate_unique_source_references(
+        cls, value: list[SourceReference]
+    ) -> list[SourceReference]:
+        """Prevent duplicate source references while preserving order."""
+        seen: set[tuple[str, str, str]] = set()
+        for source in value:
+            key = (source.source_id, source.source_type, source.trust_level)
+            if key in seen:
+                raise ValueError("Supporting source references must be unique.")
+            seen.add(key)
+        return value
+
+
+class ApprovalDecision(SchemaBase):
+    """Recorded human-in-the-loop approval or rejection decision."""
+
+    proposal_id: str = Field(
+        min_length=1,
+        description="ID of the WorkflowProposal being decided.",
+    )
+
+    decision: Literal["approved", "rejected"] = Field(
+        description="Explicit approval gate decision.",
+    )
+
+    approver_id: str = Field(
+        min_length=1,
+        description="Identifier of the actor making the decision.",
+    )
+
+    reason: str = Field(
+        min_length=1,
+        description="Recorded rationale for the decision.",
+    )
+
+    decided_at: datetime = Field(
+        default_factory=_utc_now,
+        description="UTC timestamp when the decision was recorded.",
+    )
+
+
+class WorkflowExecutionResult(SchemaBase):
+    """Deterministic mock execution result produced after explicit approval."""
+
+    proposal_id: str = Field(
+        min_length=1,
+        description="ID of the executed WorkflowProposal.",
+    )
+
+    reasoning_id: str = Field(
+        min_length=1,
+        description="Originating reasoning request or session ID.",
+    )
+
+    proposed_action: str = Field(
+        min_length=1,
+        description="Executed workflow action identifier.",
+    )
+
+    approval_status: Literal["approved"] = Field(
+        description="Execution is only permitted for approved proposals.",
+    )
+
+    executed: Literal[True] = Field(
+        default=True,
+        description="Confirms mock execution completed after approval.",
+    )
+
+    mode: Literal["mock"] = Field(
+        default="mock",
+        description="Execution mode; W3 uses deterministic mock execution only.",
+    )
+
+    supporting_item_ids: list[str] = Field(
+        min_length=1,
+        description="Preserved supporting context item IDs.",
+    )
+
+    source_references: list[SourceReference] = Field(
+        min_length=1,
+        description="Preserved supporting source references.",
+    )
+
+    output: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Deterministic mock workflow output.",
+    )
+
+    executed_at: datetime = Field(
+        default_factory=_utc_now,
+        description="UTC timestamp when mock execution completed.",
+    )

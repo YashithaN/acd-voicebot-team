@@ -14,15 +14,23 @@ This module provides typed context schemas, synthetic screen-context fixtures, d
 
 
 
-\- `context\_reasoning/schemas.py`: Defines `SourceReference`, `ContextItem`, `ScreenContext`, `ReasoningRequest`, and `ReasoningResult` using Pydantic models.
+- `context_reasoning/schemas.py`: Defines `SourceReference`, `ContextItem`, `ScreenContext`, `ReasoningRequest`, `ReasoningResult`, `WorkflowProposal`, `ApprovalDecision`, and `WorkflowExecutionResult` using Pydantic models.
 
-\- `context\_reasoning/synthetic\_frames.py`: Creates a deterministic sample context for development and testing.
+- `context_reasoning/synthetic_frames.py`: Creates a deterministic sample context for development and testing.
 
-\- `context\_reasoning/mock\_reasoning.py`: Matches question terms deterministically, answers from the strongest matching context items only, and reports insufficient evidence when none match.
+- `context_reasoning/capture_adapter.py`: Opt-in synthetic frame processing with stale/duplicate rejection and consent-withdrawal invalidation of pending contexts.
 
-\- `context\_reasoning/validation.py`: Validates requests and checks that results reference valid context items and match the request.
+- `context_reasoning/context_builder.py`: Bounded token/age context selection with deduplication and consent propagation.
 
-\- `context\_reasoning/prompts/versions.py`: Defines prompt version `v1`, trusted instructions, and a builder that separates instructions from untrusted question and context content.
+- `context_reasoning/mock_reasoning.py`: Matches question terms deterministically, filters injection clauses from untrusted context, answers from the strongest matching context items only, and reports insufficient evidence when none match.
+
+- `context_reasoning/llm_adapter.py`: Provider-free LLM adapter defaulting to deterministic mock mode.
+
+- `context_reasoning/validation.py`: Validates requests, results, consent state, source grounding, and workflow proposals.
+
+- `context_reasoning/workflow_handoff.py`: Builds validated `WorkflowProposal` objects, enforces the human-in-the-loop `ApprovalGate`, and hands off approved proposals to `MockWorkflowModule`.
+
+- `context_reasoning/prompts/versions.py`: Defines prompt version `v1`, trusted instructions, and a builder that escapes and separates untrusted question and context content.
 
 
 
@@ -46,7 +54,7 @@ This module provides typed context schemas, synthetic screen-context fixtures, d
 
 
 
-The schemas and validation helpers check constraints such as confidence ranges, unique context item IDs, unique grounded item IDs, disabled screen capture, matching request IDs and prompt versions, and references to existing context items.
+The schemas and validation helpers check constraints such as confidence ranges, unique context item IDs, unique grounded item IDs, disabled screen capture, active consent state, matching request IDs and prompt versions, references to existing context items, and pending-by-default `WorkflowProposal` approval gating before mock workflow handoff.
 
 
 

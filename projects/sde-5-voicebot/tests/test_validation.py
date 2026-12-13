@@ -62,3 +62,31 @@ def test_unknown_grounded_item_rejected():
     )
     with pytest.raises(ValueError, match="unknown context item"):
         validate_result(request, result)
+
+
+def test_ungrounded_positive_confidence_rejected():
+    request = make_request()
+    result = ReasoningResult(
+        request_id=request.request_id,
+        answer="Insufficient evidence in context.",
+        grounded_item_ids=[],
+        confidence=0.8,
+        prompt_version=request.prompt_version,
+        mode="mock",
+    )
+    with pytest.raises(ValueError, match="confidence 0.0"):
+        validate_result(request, result)
+
+
+def test_ungrounded_non_no_evidence_answer_rejected():
+    request = make_request()
+    result = ReasoningResult(
+        request_id=request.request_id,
+        answer="The project is finished.",
+        grounded_item_ids=[],
+        confidence=0.0,
+        prompt_version=request.prompt_version,
+        mode="mock",
+    )
+    with pytest.raises(ValueError, match="explicit no-evidence"):
+        validate_result(request, result)
