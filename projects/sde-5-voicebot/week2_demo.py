@@ -97,20 +97,25 @@ def run_context_reasoning_demo() -> None:
 
     bounded_context = ContextBuilder(
         ContextBuildConfig(max_tokens=200, max_age_seconds=300),
-    ).build(context, question="What button is shown?")
+    ).build(
+        context,
+        question="What button is shown?",
+        session=capture.session,
+    )
 
     request = ReasoningRequest(
         request_id="week2-demo-001",
         question="What button is shown?",
         context=bounded_context,
     )
-    result = LLMAdapter().complete(request)
+    result = LLMAdapter().complete(request, session=capture.session)
 
     print("\n[6] WEEK 2 SYNTHETIC CONTEXT DEMO")
     print(f"Capture enabled in ScreenContext: {bounded_context.capture_enabled}")
     print(f"Context items: {len(bounded_context.items)}")
     print(f"Mock answer: {result.answer}")
     print(f"Grounded item IDs: {result.grounded_item_ids}")
+    capture.opt_out()
 
 
 def main() -> None:

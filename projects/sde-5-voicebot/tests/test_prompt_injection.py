@@ -176,7 +176,8 @@ def test_llm_adapter_rejects_ungrounded_or_forged_injection_output():
                 "prompt_version": "v1",
                 "mode": "mock",
             }
-        )
+        ),
+        external_processing_enabled=True,
     )
     with pytest.raises(LLMAdapterError, match="invalid or unsafe"):
         forged_id_adapter.complete(request)
@@ -192,7 +193,8 @@ def test_llm_adapter_rejects_ungrounded_or_forged_injection_output():
                 "prompt_version": "v1",
                 "mode": "mock",
             }
-        )
+        ),
+        external_processing_enabled=True,
     )
     with pytest.raises(LLMAdapterError, match="invalid or unsafe"):
         ungrounded_adapter.complete(request)

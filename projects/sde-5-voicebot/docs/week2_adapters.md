@@ -43,3 +43,30 @@ existing `ReasoningResult` schema and `validate_result` checks. Extra fields,
 unsupported modes, invalid confidence values, mismatched request metadata, and
 unknown grounded item IDs are rejected. Context and model output are not trusted
 as instructions.
+
+## Consent Session and Revocation
+
+`OptInCaptureAdapter` owns a `ContextSession` by default. Call `opt_in()` for
+each new consent period, and pass the same `capture.session` to
+`ContextBuilder.build(..., session=...)` and
+`LLMAdapter.complete(..., session=...)`. Session-aware reasoning rejects
+contexts not registered in the active consent period. The session binding is
+private in-memory metadata and does not change serialized schemas. Keep the
+same context object through the pipeline or pass the session explicitly;
+serialized/reconstructed copies cannot be associated automatically. Standalone
+contexts not bound to a capture session are not controlled by its revocation.
+
+Calling `opt_out()` revokes the session, clears the adapter's sampling
+timestamps and frame-ID bookkeeping, invalidates contexts registered with the
+session, and invalidates active reasoning snapshots. A reasoning result is
+discarded if revocation wins before it is committed. This implementation does
+not retain raw frame bytes.
+
+Invalidation mutates application-owned context objects so references to those
+same objects no longer expose their prior item content. Python cannot erase
+deep copies or values already retained outside the session. A synchronous
+custom vision or LLM client already in progress may also have copied input;
+the application can invalidate its request object and reject its result, but
+cannot guarantee cancellation or erasure in that client. Without trusted
+frame provenance, the adapter also cannot determine whether a caller resubmits
+old raw bytes as a new frame after obtaining fresh consent.

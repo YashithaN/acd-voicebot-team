@@ -15,14 +15,16 @@ from context_reasoning.context_builder import (
     ContextBuildError,
     ContextBuilder,
 )
-from context_reasoning.llm_adapter import LLMAdapter, LLMAdapterError
+from context_reasoning.llm_adapter import LLMAdapter
 from context_reasoning.mock_reasoning import run_mock_reasoning
 from context_reasoning.schemas import (
     ContextItem,
     ReasoningRequest,
+    ScreenContext,
     SourceReference,
     use_clock,
 )
+from context_reasoning.session import ConsentRevokedError
 from context_reasoning.workflow_handoff import (
     ApprovalGate,
     ApprovalGateError,
@@ -186,8 +188,10 @@ def test_integration_stale_and_duplicate_frame_rejection():
     fresh_dup_newer = fresh_dup_older.model_copy(
         update={"item_id": "dup-newer", "created_at": now}
     )
-    combined = first.model_copy(
-        update={"items": [stale_item, fresh_dup_older, fresh_dup_newer]}
+    combined = ScreenContext(
+        context_id="context-frame-dup-1",
+        frame_id="frame-dup-1",
+        items=[stale_item, fresh_dup_older, fresh_dup_newer],
     )
     built = ContextBuilder(ContextBuildConfig(max_age_seconds=60.0)).build(
         combined,
@@ -228,7 +232,7 @@ def test_integration_consent_withdrawal_during_processing_and_handoff():
     holder["cap"] = capture
     capture.opt_in()
 
-    with pytest.raises(CaptureError, match="Consent was withdrawn"):
+    with pytest.raises(ConsentRevokedError, match="Capture consent changed"):
         capture.process_frame(b"synthetic", "frame-mid", 0.0)
 
     # Also test withdrawal after capture invalidates pending context across all stages
@@ -242,7 +246,7 @@ def test_integration_consent_withdrawal_during_processing_and_handoff():
 
     normal_capture.opt_out()
 
-    with pytest.raises(ContextBuildError, match="consent was withdrawn"):
+    with pytest.raises(ConsentRevokedError, match="not active"):
         ContextBuilder().build(pending_ctx, question="When are office hours?")
 
     stale_request = ReasoningRequest(
@@ -250,10 +254,10 @@ def test_integration_consent_withdrawal_during_processing_and_handoff():
         question="When are office hours?",
         context=pending_ctx,
     )
-    with pytest.raises(ValueError, match="consent was withdrawn"):
+    with pytest.raises(ConsentRevokedError, match="not active"):
         run_mock_reasoning(stale_request)
 
-    with pytest.raises(ValueError, match="consent was withdrawn"):
+    with pytest.raises(ConsentRevokedError, match="not active"):
         LLMAdapter().complete(stale_request)
 
 

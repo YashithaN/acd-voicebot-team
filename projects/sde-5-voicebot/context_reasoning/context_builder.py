@@ -6,12 +6,14 @@ prompt instructions, and tokenizer-specific differences are not included.
 """
 
 from dataclasses import dataclass
+from .latency import measure_latency
 from datetime import datetime, timezone
 import math
 import re
 
+from .privacy import redact_screen_context, redact_sensitive_text
 from .schemas import ContextItem, ScreenContext
-from .validation import is_context_valid
+from .session import ContextSession
 
 
 class ContextBuildError(ValueError):
@@ -47,18 +49,32 @@ class ContextBuilder:
     def __init__(self, config: ContextBuildConfig | None = None) -> None:
         self.config = config or ContextBuildConfig()
 
+    @measure_latency("context_build")
     def build(
         self,
         context: ScreenContext,
         question: str = "",
         now: datetime | None = None,
+        session: ContextSession | None = None,
     ) -> ScreenContext:
         """Return a new context containing only fresh, unique, budgeted items."""
-        if not is_context_valid(context):
-            raise ContextBuildError(
-                "Cannot build context because capture consent was withdrawn."
+        bound_session = context._consent_session
+        if session is None and isinstance(bound_session, ContextSession):
+            session = bound_session
+        elif session is not None and bound_session not in (None, session):
+            raise ValueError("Context belongs to a different consent session.")
+        generation = (
+            session.context_generation(context) if session is not None else 0
+        )
+        source_context = context
+        context = redact_screen_context(context)
+        if session is not None:
+            session.register_derived_context(
+                source_context,
+                context,
+                generation,
             )
-
+        question = redact_sensitive_text(question)
         current_time = now or datetime.now(timezone.utc)
         if current_time.tzinfo is None:
             raise ContextBuildError("Current time must include a timezone.")
@@ -99,7 +115,7 @@ class ContextBuilder:
             seen_content.add(normalized_content)
             tokens_used += item_tokens
 
-        derived = ScreenContext(
+        result = ScreenContext(
             context_id=context.context_id,
             frame_id=context.frame_id,
             items=selected,
@@ -108,17 +124,9 @@ class ContextBuilder:
             frame_height_px=context.frame_height_px,
             created_at=current_time,
         )
-        session = getattr(context, "_consent_session", None)
-        if session is not None and hasattr(session, "register_derived_context"):
-            try:
-                return session.register_derived_context(context, derived)
-            except ValueError as error:
-                raise ContextBuildError(str(error)) from error
-        if not is_context_valid(context):
-            raise ContextBuildError(
-                "Cannot build context because capture consent was withdrawn."
-            )
-        return derived
+        if session is not None:
+            session.register_derived_context(context, result, generation)
+        return result
 
     @staticmethod
     def _created_at_utc(item: ContextItem) -> datetime:
