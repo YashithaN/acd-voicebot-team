@@ -3,7 +3,11 @@ from enum import Enum
 
 from audio.buffer import BoundedAudioBuffer
 from audio.device import AudioDevice, DeviceError
-from audio.lifecycle import AudioLifecycle, AudioState
+from audio.lifecycle import (
+    AudioLifecycle,
+    AudioState,
+    LifecycleError,
+)
 
 
 class RecoveryError(RuntimeError):
@@ -20,8 +24,11 @@ class RecoveryState(Enum):
 
 class AudioDeviceRecovery:
     """
-    Handles mock audio-device loss, reconnection and cancellation.
-    Cancellation also stops an attached audio lifecycle.
+    Handles audio-device loss, reconnection and cancellation.
+
+    Each new disconnection receives a fresh retry budget.
+    Permanent recovery failure and cancellation release
+    buffered audio and stop active capture.
     """
 
     def __init__(
@@ -35,7 +42,7 @@ class AudioDeviceRecovery:
         if not isinstance(device, AudioDevice):
             raise RecoveryError("A valid audio device is required.")
 
-        if not device_name:
+        if not isinstance(device_name, str) or not device_name.strip():
             raise RecoveryError("Device name cannot be empty.")
 
         if not isinstance(buffer, BoundedAudioBuffer):
@@ -46,7 +53,9 @@ class AudioDeviceRecovery:
             or not isinstance(max_retries, int)
             or max_retries < 1
         ):
-            raise RecoveryError("Maximum retries must be a positive integer.")
+            raise RecoveryError(
+                "Maximum retries must be a positive integer."
+            )
 
         if lifecycle is not None and not isinstance(
             lifecycle, AudioLifecycle
@@ -62,8 +71,32 @@ class AudioDeviceRecovery:
         self.state = RecoveryState.CONNECTED
         self.recovery_attempts = 0
 
+    def _release_audio_resources(self):
+        """
+        Stop active capture and clear audio buffers.
+
+        Temporary recovery attempts do not call this method.
+        """
+        if self.lifecycle is not None:
+            if self.lifecycle.state in (
+                AudioState.RUNNING,
+                AudioState.PAUSED,
+            ):
+                try:
+                    self.lifecycle.stop()
+                except LifecycleError:
+                    # Continue cleanup even if lifecycle state changed.
+                    pass
+
+            lifecycle_buffer = self.lifecycle.buffer
+
+            if lifecycle_buffer is not self.buffer:
+                lifecycle_buffer.clear()
+
+        self.buffer.clear()
+
     def detect_device_loss(self):
-        """Mark the device as disconnected."""
+        """Mark a new device-loss incident."""
 
         if self.state == RecoveryState.CANCELLED:
             raise RecoveryError("Capture has been cancelled.")
@@ -71,11 +104,14 @@ class AudioDeviceRecovery:
         if self.state != RecoveryState.CONNECTED:
             raise RecoveryError("Device is not currently connected.")
 
+        # Every new incident receives a fresh retry budget.
+        self.recovery_attempts = 0
+
         self.state = RecoveryState.DISCONNECTED
         return self.state
 
     def recover(self):
-        """Attempt to reconnect to the selected mock device."""
+        """Attempt to reconnect to the selected audio device."""
 
         if self.state == RecoveryState.CANCELLED:
             raise RecoveryError("Cannot recover after cancellation.")
@@ -94,7 +130,9 @@ class AudioDeviceRecovery:
                 available_devices = self.device.list_devices()
 
                 if self.device_name not in available_devices:
-                    raise DeviceError("Selected device is unavailable.")
+                    raise DeviceError(
+                        "Selected device is unavailable."
+                    )
 
                 self.device.select_device(self.device_name)
                 self.device.request_permission()
@@ -103,25 +141,22 @@ class AudioDeviceRecovery:
                 return True
 
             except DeviceError:
+                # Preserve buffered audio while retrying.
                 continue
 
+        # All retries exhausted: release resources.
         self.state = RecoveryState.FAILED
+        self._release_audio_resources()
+
         return False
 
     def cancel(self):
-        """Stop active capture and release buffered audio."""
+        """Stop capture and release buffered audio."""
 
         if self.state == RecoveryState.CANCELLED:
             return self.state
 
-        if self.lifecycle is not None:
-            if self.lifecycle.state in (
-                AudioState.RUNNING,
-                AudioState.PAUSED,
-            ):
-                self.lifecycle.stop()
+        self._release_audio_resources()
 
-        self.buffer.clear()
         self.state = RecoveryState.CANCELLED
-
         return self.state

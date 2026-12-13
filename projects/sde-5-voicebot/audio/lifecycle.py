@@ -24,6 +24,16 @@ class AudioLifecycle:
         self.device_name = device_name
         self.buffer = buffer if buffer is not None else []
 
+    @property
+    def is_capturing(self):
+        """Return True only while audio capture is running."""
+        return self.state == AudioState.RUNNING
+
+    @property
+    def capture_state(self):
+        """Return the current capture state as a string."""
+        return self.state.value
+
     def start(self):
         """Select device, check permission, and start capture."""
         if self.state != AudioState.IDLE:
