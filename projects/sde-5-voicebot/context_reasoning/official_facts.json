@@ -1,0 +1,16 @@
+[
+  {
+    "subject": "2023 ICC Men's Cricket World Cup",
+    "aliases": ["2023 world cup", "2023 cricket world cup", "2023 odi world cup", "2023 cwc"],
+    "attribute": "Player of the tournament",
+    "value": "Virat Kohli",
+    "source": "https://www.icc-cricket.com/news/india-star-named-player-of-the-tournament-at-icc-mens-cricket-world-cup"
+  },
+  {
+    "subject": "2024 ICC Men's T20 World Cup",
+    "aliases": ["2024 t20 world cup", "2024 t20 cricket world cup"],
+    "attribute": "Final date",
+    "value": "29 June 2024",
+    "source": "https://www.bcci.tv/matches/0aaa903c-1b4e-4647-b739-bdfa695798f4/south-africa-vs-india/match-details"
+  }
+]

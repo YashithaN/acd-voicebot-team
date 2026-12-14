@@ -1,3 +1,4 @@
+import { VoiceOutput } from '../components/VoiceOutput';
 import { Badge } from '../components/Badge';
 import { Banner } from '../components/Banner';
 import { LoadingState } from '../components/LoadingState';
@@ -17,6 +18,7 @@ interface AppProps {
 
 export function App({ service }: AppProps) {
   const vm = useVoicebotSession(service);
+  const hybrid = !vm.isMockMode && import.meta.env.VITE_ENABLE_HYBRID === 'true';
 
   return (
     <div className="app-shell">
@@ -67,7 +69,7 @@ export function App({ service }: AppProps) {
               tone={vm.isMockMode ? 'brand' : 'neutral'}
               testId="header-mode-badge"
             >
-              {vm.isMockMode ? 'Mock Mode' : 'Live Boundary'}
+              {vm.isMockMode ? 'Mock Mode' : 'Microphone'}
             </Badge>
             <Badge
               tone={
@@ -96,7 +98,13 @@ export function App({ service }: AppProps) {
               description="Running deterministic local fixtures and simulated audio lifecycle without a real microphone, API key, or live backend."
               testId="mock-mode-banner"
             />
-          ) : null}
+          ) : hybrid ? (
+            <Banner tone="info" title="Hybrid voice assistant"
+              description="Audio is transcribed locally. Text and recent conversation go to Groq when configured. Pause or stop to finish a phrase." />
+          ) : (
+            <Banner tone="info" title="Microphone capture only"
+              description="Start sends audio to the configured server. Speech recognition and actions are disabled." />
+          )}
 
           {vm.isOffline ? (
             <Banner
@@ -153,7 +161,7 @@ export function App({ service }: AppProps) {
         {vm.isInitializing ? (
           <LoadingState
             title="Initializing Academia AI Workspace…"
-            description="Loading mock audio devices and academic context sources."
+            description="Loading audio devices and academic context sources."
             testId="app-loading-state"
           />
         ) : (
@@ -180,6 +188,8 @@ export function App({ service }: AppProps) {
                 onReset={vm.resetSession}
               />
 
+              <VoiceOutput reply={vm.reply} />
+
               <PrivacyPanel
                 settings={vm.privacySettings}
                 onToggleScreenContext={vm.toggleScreenContext}
@@ -189,7 +199,8 @@ export function App({ service }: AppProps) {
             </div>
 
             <div className="dashboard-column">
-              <TranscriptTimeline
+              {vm.isMockMode || hybrid ? <TranscriptTimeline
+                hybrid={hybrid}
                 segments={vm.transcriptState.segments}
                 errors={vm.transcriptState.errors}
                 duplicateEventsIgnored={vm.transcriptState.duplicateEventsIgnored}
@@ -198,17 +209,35 @@ export function App({ service }: AppProps) {
                 isActionPending={vm.isActionPending}
                 onClearHistory={vm.clearTranscriptHistory}
                 onRetryError={vm.retryPendingStep}
-              />
+              /> : <section id="transcript-timeline" className="card"><h2 className="card-title">Audio stream</h2>
+                <p>16 kHz mono PCM. The server validates frames without saving audio.</p>
+              </section>}
             </div>
 
             <aside className="dashboard-column dashboard-column-right" aria-label="Context and workflow panels">
-              <WorkflowPanel
-                steps={vm.workflowSteps}
+              {vm.isMockMode || hybrid ? <WorkflowPanel
+                steps={hybrid ? [{
+                  id: 'local-audio', title: 'Local transcription',
+                  description: 'Complete phrases are processed by Faster-Whisper.',
+                  status: vm.transcriptState.segments.length ? 'completed'
+                    : vm.audioState === 'running' ? 'in_progress' : 'pending',
+                  updatedAtMs: 0,
+                }, {
+                  id: 'local-decision', title: 'Local changes',
+                  description: 'Review each change before it is written to SQLite.',
+                  status: vm.pendingApproval?.status === 'pending' ? 'awaiting_approval'
+                    : vm.approvalHistory[0]?.executed ? 'completed'
+                    : vm.pendingApproval?.status === 'rejected' ? 'rejected' : 'pending',
+                  updatedAtMs: 0,
+                }] : vm.workflowSteps}
                 pendingApproval={vm.pendingApproval}
                 approvalHistory={vm.approvalHistory}
                 onOpenApprovalDialog={vm.reopenApprovalDialog}
                 onRetryStep={vm.retryPendingStep}
-              />
+              /> : <section id="workflow-panel" className="card">
+                <h2 className="card-title">Capture workflow</h2>
+                <p>Microphone {vm.audioState}. Recognition, approval and action steps are disabled.</p>
+              </section>}
 
               <ContextPanel
                 sources={vm.contextSources}

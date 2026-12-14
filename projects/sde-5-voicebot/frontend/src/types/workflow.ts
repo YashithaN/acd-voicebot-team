@@ -42,6 +42,7 @@ export interface ApprovalDecisionResult {
   actionName: string;
   decision: 'approved' | 'rejected';
   executed: boolean;
+  status?: 'executed' | 'rejected' | 'failed' | 'timed_out';
   resolvedAtMs: number;
   message: string;
 }

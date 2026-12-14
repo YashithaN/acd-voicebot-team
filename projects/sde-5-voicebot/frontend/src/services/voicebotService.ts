@@ -14,6 +14,8 @@ import { safeLogger } from '../utils/logger';
 export class VoicebotService {
   constructor(private readonly adapter: VoicebotServiceAdapter) {}
 
+  dispose() { this.adapter.dispose?.(); }
+
   get isMockMode(): boolean {
     return this.adapter.isMockAdapter;
   }
@@ -119,7 +121,7 @@ export class VoicebotService {
         approvalId,
         decision,
       );
-      safeLogger.info('VoicebotService.submitApprovalDecision', result.message, {
+      safeLogger.info('VoicebotService.submitApprovalDecision', 'Decision received', {
         decision: result.decision,
         executed: result.executed,
       });

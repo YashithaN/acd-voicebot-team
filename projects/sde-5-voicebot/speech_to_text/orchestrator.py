@@ -76,7 +76,7 @@ class SpeechToTextOrchestrator:
         self.fallback_provider = (
             fallback_provider
             if fallback_provider is not None
-            else FakeTranscriber()
+            else FakeTranscriber() if getattr(provider, "allow_mock_fallback", True) else None
         )
 
         self.accumulator = TranscriptAccumulator()
@@ -240,7 +240,8 @@ class SpeechToTextOrchestrator:
                     raise
 
                 # Only quota and network failures trigger fallback
-                if primary_error.error_code not in self.FALLBACK_ERROR_CODES:
+                if (self.fallback_provider is None
+                        or primary_error.error_code not in self.FALLBACK_ERROR_CODES):
                     raise
 
                 if cancellation_event.is_set():

@@ -1,7 +1,16 @@
 ﻿from __future__ import annotations
 
 import asyncio
+import os
 import time
+from typing import Literal
+
+from audio.schemas import AudioChunk, AudioFormat
+from backend.recognition import SpeechStream
+from backend.assistant import Conversation
+from context_reasoning.item_queries import ReadContext
+from backend.reminders import ReminderStore
+import sqlite3
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -17,9 +26,16 @@ def now_ms() -> int:
 
 app = FastAPI(title="SDE-5 Voice Bot API", version="1.0.0")
 
+ORIGINS = [origin.strip() for origin in os.getenv(
+    "VOICEBOT_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+).split(",") if origin.strip()]
+PCM_PROTOCOL = "pcm16le.16000.mono.20ms"
+PCM_FORMAT = AudioFormat(16000, 1)
+FRAME_BYTES = PCM_FORMAT.sample_rate * PCM_FORMAT.frame_size // 50
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -77,6 +93,7 @@ WORKFLOW_TITLES = [
 
 
 class StartSessionRequest(BaseModel):
+    captureMode: Literal["demo", "browser", "hybrid"] = "demo"
     deviceName: str
     permissionState: str
     scenario: str = "normal"
@@ -94,6 +111,10 @@ class Session:
     permission_state: str
     scenario: str
     screen_opt_in: bool
+    hybrid: bool = False
+    browser: bool = False
+    frames: int = 0
+    audio_socket: WebSocket | None = None
     audio_state: str = "running"
     connection_state: str = "connected"
     started_at_ms: int = field(default_factory=now_ms)
@@ -103,6 +124,7 @@ class Session:
     vad_active: bool = True
     steps: list[dict[str, Any]] = field(default_factory=list)
     approval: dict[str, Any] | None = None
+    read_context: ReadContext | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
     subscribers: set[asyncio.Queue] = field(default_factory=set)
     task: asyncio.Task | None = None
@@ -127,7 +149,8 @@ def session_payload(s: Session) -> dict[str, Any]:
         "permissionState": s.permission_state,
         "selectedDevice": s.device_name,
         "connectionState": s.connection_state,
-        "isMockMode": True,
+        "isMockMode": not s.browser,
+        "framesReceived": s.frames,
         "startedAtMs": s.started_at_ms,
         "pausedAtMs": s.paused_at_ms,
         "stoppedAtMs": s.stopped_at_ms,
@@ -329,7 +352,9 @@ async def set_screen_sharing(body: dict[str, Any]):
 async def start_session(body: StartSessionRequest):
     if body.permissionState != "granted":
         raise HTTPException(403, "Grant microphone permission before starting a session.")
-    if body.deviceName not in [device["name"] for device in DEVICES]:
+    browser = body.captureMode != "demo"
+    devices = ["Browser default microphone"] if browser else [d["name"] for d in DEVICES]
+    if body.deviceName not in devices:
         raise HTTPException(400, "Selected audio device is unavailable.")
 
     session_id = f"session-{uuid.uuid4().hex[:12]}"
@@ -337,14 +362,21 @@ async def start_session(body: StartSessionRequest):
     s = Session(
         session_id=session_id,
         device_name=body.deviceName,
+        hybrid=body.captureMode == "hybrid",
+        browser=browser,
+        vad_active=not browser,
         permission_state=body.permissionState,
         scenario=body.scenario,
         screen_opt_in=bool(privacy.get("screenContextOptIn", False)),
         steps=workflow_steps(),
     )
-    s.steps[0]["status"] = "completed"
     sessions[session_id] = s
-    s.task = asyncio.create_task(run_demo_stream(s))
+    if browser:
+        s.steps = [dict(s.steps[0], description="Browser microphone, 16 kHz mono PCM",
+                        status="in_progress")]
+    else:
+        s.steps[0]["status"] = "completed"
+        s.task = asyncio.create_task(run_demo_stream(s))
     return session_payload(s)
 
 
@@ -368,10 +400,10 @@ async def resume_session(session_id: str):
         raise HTTPException(409, f"Cannot resume session from {s.audio_state} state.")
     s.audio_state = "running"
     s.paused_at_ms = None
-    s.vad_active = True
+    s.vad_active = not s.browser
     emit(s, {"type": "session_state", "audioState": "running"})
-    emit(s, {"type": "vad_state", "vadActive": True})
-    if s.task is None or s.task.done():
+    emit(s, {"type": "vad_state", "vadActive": s.vad_active})
+    if not s.browser and (s.task is None or s.task.done()):
         s.task = asyncio.create_task(run_demo_stream(s))
     return session_payload(s)
 
@@ -390,6 +422,67 @@ async def stop_session(session_id: str):
              "reconnectAttempts": s.reconnect_attempts})
     emit(s, {"type": "session_state", "audioState": "stopped"})
     return session_payload(s)
+
+
+@app.websocket("/sessions/{session_id}/audio")
+async def microphone(websocket: WebSocket, session_id: str):
+    s = sessions.get(session_id)
+    if (not s or not s.browser or s.audio_state != "running"
+            or s.audio_socket is not None
+            or websocket.headers.get("origin") not in ORIGINS
+            or PCM_PROTOCOL not in websocket.scope["subprotocols"]):
+        await websocket.close(code=1008)
+        return
+
+    # Reserve before awaiting so only one producer can attach.
+    s.audio_socket = websocket
+    speech = None
+    if s.hybrid:
+        conversation = Conversation(s, websocket.send_json)
+        speech = SpeechStream(session_id, websocket.send_json, conversation)
+    controls = {"pause": pause_session, "resume": resume_session, "stop": stop_session}
+    try:
+        await websocket.accept(subprotocol=PCM_PROTOCOL)
+        await websocket.send_json(session_payload(s))
+        while s.audio_state != "stopped":
+            packet = await websocket.receive()
+            if packet["type"] == "websocket.disconnect":
+                return
+            command = packet.get("text")
+            if command in controls:
+                if speech and command == "pause":
+                    await speech.feed()
+                if speech and command == "stop":
+                    try:
+                        await speech.finish()
+                    except asyncio.TimeoutError:
+                        await websocket.close(code=1011)
+                        return
+                try:
+                    state = await controls[command](session_id)
+                except HTTPException:
+                    await websocket.close(code=1008)
+                    return
+                await websocket.send_json(state)
+                continue
+            data = packet.get("bytes")
+            if s.audio_state != "running" or data is None or len(data) != FRAME_BYTES:
+                await websocket.close(code=1008)
+                return
+            # Capture-only mode counts frames without invoking a provider.
+            chunk = AudioChunk(data, s.frames / 50, s.frames, PCM_FORMAT)
+            s.frames = chunk.sequence_id + 1
+            if speech:
+                await speech.feed(chunk)
+        await websocket.close()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if speech:
+            await speech.close()
+        s.audio_socket = None
+        if s.audio_state != "stopped":
+            await stop_session(session_id)
 
 
 @app.websocket("/sessions/{session_id}/events")
@@ -426,6 +519,10 @@ async def session_events(websocket: WebSocket, session_id: str):
         s.subscribers.discard(queue)
 
 
+def decide_local_action(session_id, approval_id, decision):
+    return ReminderStore().decide(session_id, approval_id, decision)
+
+
 @app.post("/sessions/{session_id}/approvals/{approval_id}")
 async def decide_approval(session_id: str, approval_id: str, body: ApprovalRequest):
     s = session_or_404(session_id)
@@ -437,6 +534,20 @@ async def decide_approval(session_id: str, approval_id: str, body: ApprovalReque
         raise HTTPException(404, "No matching pending approval was found.")
     if approval["status"] != "pending":
         raise HTTPException(409, "This approval request has already been resolved.")
+
+    if s.hybrid:
+        try:
+            result = await asyncio.to_thread(
+                decide_local_action, session_id, approval_id, body.decision)
+        except ValueError:
+            raise HTTPException(409, "Approval unavailable or already resolved.") from None
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, "Local storage unavailable.") from None
+        approval["status"] = result["status"]
+        if result["executed"] and s.read_context:
+            s.read_context.kind = result["kind"]
+            s.read_context.ids = (result["itemId"],)
+        return result
 
     stamp = now_ms()
     if stamp > approval["expiresAtMs"]:

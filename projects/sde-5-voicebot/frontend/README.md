@@ -3,7 +3,7 @@
 **Engineer:** Yashitha N  
 **Team:** SDE-5  
 **Workstream:** W6 — Frontend / UI + User Experience  
-**Branch:** `feature/yashitha-w6-frontend`
+**Branch:** `integration/final-voicebot`
 
 ---
 
@@ -89,7 +89,7 @@ Start the local development server:
 npm run dev
 ```
 
-By default, `VITE_USE_MOCK_ADAPTER` is not set to `'false'`, so the application boots in **Mock Mode**:
+See [project setup](../README.md) for FastAPI and browser capture. Set VITE_USE_MOCK_ADAPTER=false for the backend demo and additionally VITE_ENABLE_MICROPHONE=true for capture. VITE_API_BASE_URL defaults to http://127.0.0.1:8000. Enable VITE_ENABLE_HYBRID=true alongside capture for local transcription, database actions and optional Groq replies. See the [hybrid architecture](../docs/architecture.md). The default local mock provides:
 
 - Displays the **Mock Mode Active** banner and header badge.
 - Runs locally without a real microphone, API keys, or a backend server.
@@ -128,34 +128,21 @@ npm run test:e2e
 
 ---
 
-## 7. Backend Integration Boundary
+## 7. Backend integration
 
-The existing Python codebase (`projects/sde-5-voicebot/`) provides local in-process libraries (`AudioLifecycle`, `MockAudioDevice`, `SpeechToTextOrchestrator`) and **does not currently expose HTTP or WebSocket endpoints**.
+The FastAPI app exposes session controls, context, event streams and demo approvals.
+Browser capture uses POST /sessions and /sessions/{session_id}/audio over WebSocket.
+The socket negotiates pcm16le.16000.mono.20ms and carries binary frames plus
+ordered pause, resume and stop commands. See [setup](../README.md).
 
-Consequently:
-- `src/adapters/VoicebotAdapter.ts` exports `VoicebotServiceAdapter` and `FutureBackendAdapter`.
-- When `VITE_USE_MOCK_ADAPTER=false`, `FutureBackendAdapter` intentionally fails safely with `UNSUPPORTED_BACKEND` instead of calling invented URLs.
-- To connect a future backend, implement the methods of `VoicebotServiceAdapter` against documented backend endpoints covering:
-  1. `GET /devices` (or browser `MediaDevices` + backend session registration)
-  2. `POST /sessions` (start session, returning `VoiceSession`)
-  3. `POST /sessions/{id}/pause`, `/resume`, `/stop`
-  4. `WS /sessions/{id}/events` streaming `TranscriptEvent` (`transcript` | `error`), `workflow_update`, `approval_requested`, and `connection_state`
-  5. `POST /sessions/{id}/approvals/{approvalId}` accepting `{ decision: 'approved' | 'rejected' }` and returning `ApprovalDecisionResult`
-  6. `POST /sessions/{id}/retry` for retryable step recovery
-
----
-
-## 8. Environment Variables
-
-See `.env.example`:
+## 8. Environment variables
 
 | Variable | Default | Purpose |
-|---|---|---|
-| `VITE_USE_MOCK_ADAPTER` | `true` (implicit default) | Set to `false` only when integrating a live backend implementing `VoicebotServiceAdapter`. |
-| `VITE_API_BASE_URL` | *(unset)* | Base HTTP URL for a future backend adapter. |
-| `VITE_WS_URL` | *(unset)* | WebSocket URL for a future live session stream. |
-
----
+| --- | --- | --- |
+| VITE_USE_MOCK_ADAPTER | true | Local mock takes precedence |
+| VITE_ENABLE_MICROPHONE | false | Opt in to browser capture in backend mode |
+| VITE_ENABLE_HYBRID | false | Enable local Whisper and configured backend Groq for browser capture |
+| VITE_API_BASE_URL | http://127.0.0.1:8000 | HTTP and WebSocket server |
 
 ## 9. Demonstration Instructions
 
@@ -182,9 +169,9 @@ See `.env.example`:
 ### Offline & Backend Availability
 
 - **Offline Mode Behavior:** When the browser goes offline (`offline` event) or **Simulate Offline** is toggled in Mock Simulation Controls, the **Offline Mode** warning banner appears, **Stream Connection** switches to `offline`, and **Start Session**, **Resume**, and **Retry** are blocked with an `OFFLINE` safe error until online connectivity is restored.
-- **When Backend Is Unavailable:** The current repository provides local Python modules without an HTTP/WebSocket server. If `VITE_USE_MOCK_ADAPTER=false` is set without a wired backend, `FutureBackendAdapter` intentionally fails safely with `UNSUPPORTED_BACKEND` instead of calling invented endpoints.
+
 - **Using Mock Mode Without a Backend:** Leave `VITE_USE_MOCK_ADAPTER` unset or `true` (default) to run all UI workflows, transcript fixtures, and approval gates locally using `MockVoicebotAdapter`.
-- **Configuring a Future Backend:** Implement `VoicebotServiceAdapter` in `src/adapters/VoicebotAdapter.ts` against documented backend endpoints, then set `VITE_USE_MOCK_ADAPTER=false`, `VITE_API_BASE_URL`, and `VITE_WS_URL` in `.env.local`.
+
 
 ### Reconnection & Event Replay
 

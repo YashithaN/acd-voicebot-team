@@ -4,6 +4,7 @@ import { INITIAL_WORKFLOW_STEPS } from '../mocks/fixtures';
 import { VoicebotService } from '../services/voicebotService';
 import type {
   ApprovalDecisionResult,
+  AssistantReply,
   AudioDeviceInfo,
   AudioState,
   ConnectionState,
@@ -46,6 +47,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const announcementCounterRef = useRef(0);
 
+  const [reply, setReply] = useState<AssistantReply | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [isActionPending, setIsActionPending] = useState(false);
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
@@ -130,6 +132,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
     return () => {
       active = false;
       unsubscribeRef.current?.();
+      service.dispose();
     };
   }, [service]);
 
@@ -155,6 +158,10 @@ export function useVoicebotSession(customService?: VoicebotService) {
 
   const handleStreamEvent = useCallback(
     (streamEvent: SessionStreamEvent) => {
+      if (streamEvent.type === 'assistant_reply') {
+        setReply(streamEvent);
+        return;
+      }
       if (streamEvent.type === 'transcript_event') {
         const accepted = accumulatorRef.current.addEvent(streamEvent.event);
         const snap = accumulatorRef.current.snapshot();
@@ -177,6 +184,9 @@ export function useVoicebotSession(customService?: VoicebotService) {
       }
 
       if (streamEvent.type === 'connection_state') {
+        if (!service.isMockMode && streamEvent.connectionState === 'error') {
+          setError(toSafeError('CAPTURE_LOST'));
+        }
         setConnectionState(streamEvent.connectionState);
         setReconnectAttempts(streamEvent.reconnectAttempts);
         if (streamEvent.note) {
@@ -209,7 +219,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
         setAudioState(streamEvent.audioState);
       }
     },
-    [announce],
+    [announce, service],
   );
 
   const requestPermission = useCallback(
@@ -271,6 +281,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
     } catch (err) {
       const safe = sanitizeUnknownError(err);
       setError(safe);
+      if (safe.code === 'PERMISSION_DENIED') setPermissionState('denied');
       setConnectionState('error');
       announce(safe.message, 'assertive');
     } finally {
@@ -349,6 +360,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
     setSession(null);
+    setReply(null);
     setAudioState('idle');
     setConnectionState(effectiveOffline ? 'offline' : 'disconnected');
     setVadActive(false);
@@ -415,10 +427,11 @@ export function useVoicebotSession(customService?: VoicebotService) {
           decision,
         );
         setPendingApproval((prev) =>
-          prev ? { ...prev, status: decision } : null,
+          prev ? { ...prev, status: result.status === 'timed_out' ? 'timed_out' : decision } : null,
         );
         setIsApprovalDialogOpen(false);
         setApprovalHistory((prev) => [result, ...prev]);
+        setReply({ id: 'decision-' + result.approvalId, text: result.message });
         announce(result.message, 'polite');
       } catch (err) {
         setError(sanitizeUnknownError(err));
@@ -500,6 +513,7 @@ export function useVoicebotSession(customService?: VoicebotService) {
   }, []);
 
   return {
+    reply,
     isMockMode: service.isMockMode,
     adapterLabel: service.adapterLabel,
     isInitializing,

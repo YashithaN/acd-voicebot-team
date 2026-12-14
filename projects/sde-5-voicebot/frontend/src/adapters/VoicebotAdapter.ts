@@ -1,4 +1,5 @@
-﻿import type {
+﻿import { Microphone, openInput } from './Microphone';
+import type {
   ApprovalDecisionResult,
   AudioDeviceInfo,
   ContextSource,
@@ -13,16 +14,16 @@ import { toSafeError } from '../utils/formatters';
 
 export class FutureBackendAdapter implements VoicebotServiceAdapter {
   // The backend uses simulated audio/transcription, not a physical microphone.
-  readonly isMockAdapter = true;
-  readonly adapterLabel = 'FastAPI Backend (Mock Audio & Transcription)';
+  readonly isMockAdapter: boolean = true;
+  readonly adapterLabel: string = 'FastAPI Backend (Mock Audio & Transcription)';
 
-  private readonly baseUrl: string;
+  protected readonly baseUrl: string;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
 
-  private async request<T>(
+  protected async request<T>(
     path: string,
     method = 'GET',
     body?: unknown,
@@ -236,6 +237,75 @@ export class FutureBackendAdapter implements VoicebotServiceAdapter {
   }
 }
 
+export class BrowserAdapter extends FutureBackendAdapter {
+  readonly isMockAdapter = false;
+  readonly adapterLabel = import.meta.env.VITE_ENABLE_HYBRID === 'true'
+    ? 'Local speech recognition' : 'Browser microphone (capture only)';
+  private input?: Microphone;
+  private sessionId?: string;
+
+  async listDevices() {
+    return [{ id: 'default', name: 'Browser default microphone', isMock: false }];
+  }
+
+  async requestPermission(): Promise<PermissionState> {
+    try {
+      const stream = await openInput();
+      stream.getTracks().forEach(track => track.stop());
+      return 'granted';
+    } catch (error) {
+      if ((error as { code?: string }).code === 'PERMISSION_DENIED') return 'denied';
+      throw error;
+    }
+  }
+
+  async startSession(params: StartSessionParams) {
+    if (params.permissionState !== 'granted') throw toSafeError('PERMISSION_DENIED');
+    if (this.input) throw toSafeError('INVALID_INPUT');
+    const input = new Microphone();
+    this.input = input;
+    let started: VoiceSession | undefined;
+    try {
+      await input.prepare();
+      started = await this.request<VoiceSession>('/sessions', 'POST', {
+        ...params, captureMode: import.meta.env.VITE_ENABLE_HYBRID === 'true' ? 'hybrid' : 'browser',
+      });
+      if (started.isMockMode !== false) throw toSafeError('UNSUPPORTED_BACKEND');
+      this.sessionId = started.sessionId;
+      const base = this.baseUrl.replace(/^http/, 'ws');
+      return await input.connect(base + '/sessions/' + encodeURIComponent(started.sessionId) + '/audio');
+    } catch (error) {
+      input.close();
+      if (this.input === input) this.input = undefined;
+      if (started) void super.stopSession(started.sessionId).catch(() => {});
+      throw error;
+    }
+  }
+
+  private active(id: string) {
+    if (!this.input || this.sessionId !== id) throw toSafeError('CAPTURE_LOST');
+    return this.input;
+  }
+
+  pauseSession(id: string) { return this.active(id).command('pause'); }
+  resumeSession(id: string) { return this.active(id).command('resume'); }
+  stopSession(id: string) { return this.active(id).command('stop'); }
+
+  subscribe(id: string, listener: (event: SessionStreamEvent) => void) {
+    const input = this.active(id);
+    input.listener = listener;
+    return () => {
+      input.close();
+      if (this.input === input) this.input = undefined;
+    };
+  }
+
+  dispose() {
+    this.input?.close();
+    this.input = undefined;
+  }
+}
+
 export function createVoicebotAdapter(): VoicebotServiceAdapter {
   const useMock = import.meta.env.VITE_USE_MOCK_ADAPTER !== 'false';
 
@@ -246,5 +316,7 @@ export function createVoicebotAdapter(): VoicebotServiceAdapter {
   const baseUrl =
     import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
 
-  return new FutureBackendAdapter(baseUrl);
+  return import.meta.env.VITE_ENABLE_MICROPHONE === 'true'
+    ? new BrowserAdapter(baseUrl)
+    : new FutureBackendAdapter(baseUrl);
 }

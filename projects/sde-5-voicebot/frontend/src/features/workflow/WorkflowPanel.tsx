@@ -129,7 +129,8 @@ export function WorkflowPanel({
                 <div className="workflow-item-header">
                   <span className="item-title">{item.actionName}</span>
                   <Badge tone={item.executed ? 'success' : 'danger'}>
-                    {item.executed ? 'Executed' : 'Not Executed (Rejected)'}
+                    {item.executed ? 'Executed' : item.status === 'timed_out' ? 'Expired'
+                      : item.status === 'failed' ? 'Failed' : 'Not Executed (Rejected)'}
                   </Badge>
                 </div>
                 <p className="item-body">{item.message}</p>

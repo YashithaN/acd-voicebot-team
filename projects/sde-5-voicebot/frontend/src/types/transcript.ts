@@ -17,6 +17,8 @@ export interface TranscriptSegment {
 export type TranscriptEventType = 'transcript' | 'error';
 
 export type NormalizedErrorCode =
+  | 'MICROPHONE_UNAVAILABLE'
+  | 'CAPTURE_LOST'
   | 'TIMEOUT'
   | 'INVALID_INPUT'
   | 'PROVIDER_ERROR'

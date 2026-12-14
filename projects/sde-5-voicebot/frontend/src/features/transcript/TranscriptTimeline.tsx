@@ -5,6 +5,7 @@ import type { AudioState, TranscriptErrorEvent, TranscriptSegment } from '../../
 import { formatConfidence, formatTimeRangeMs } from '../../utils/formatters';
 
 interface TranscriptTimelineProps {
+  hybrid?: boolean;
   segments: TranscriptSegment[];
   errors: TranscriptErrorEvent[];
   duplicateEventsIgnored: number;
@@ -16,6 +17,7 @@ interface TranscriptTimelineProps {
 }
 
 export function TranscriptTimeline({
+  hybrid = false,
   segments,
   errors,
   duplicateEventsIgnored,
@@ -84,7 +86,8 @@ export function TranscriptTimeline({
       errors.length === 0 ? (
         <EmptyState
           title="No transcript segments yet"
-          description="Grant microphone permission and start a session to stream deterministic mock transcripts."
+          description={hybrid ? 'Start a session and speak a complete phrase.'
+            : 'Grant microphone permission and start a session to stream deterministic mock transcripts.'}
           testId="transcript-empty-state"
         />
       ) : null}

@@ -74,7 +74,8 @@ export function SessionControls({
   onStop,
   onReset,
 }: SessionControlsProps) {
-  const canStart = audioState === 'idle' && !isActionPending;
+  const browser = devices.some(device => !device.isMock);
+  const canStart = (!browser || permissionState === 'granted') && audioState === 'idle' && !isActionPending;
   const canPause = audioState === 'running' && !isActionPending;
   const canResume = audioState === 'paused' && !isActionPending && !isOffline;
   const canStop =
@@ -124,7 +125,7 @@ export function SessionControls({
         <div className="meta-item">
           <span className="meta-label">Voice Activity (VAD)</span>
           <span className="meta-value" data-testid="vad-status-value">
-            {vadActive ? 'Speech Detected' : 'Idle / Silence'}
+            {browser ? (import.meta.env.VITE_ENABLE_HYBRID === 'true' ? 'Automatic' : 'Disabled') : vadActive ? 'Speech Detected' : 'Idle / Silence'}
           </span>
         </div>
 
@@ -153,7 +154,7 @@ export function SessionControls({
         </select>
       </div>
 
-      <div className="form-field">
+      {!browser && <div className="form-field">
         <label htmlFor="demo-scenario-select" className="form-label">
           Mock Session Scenario
         </label>
@@ -170,20 +171,20 @@ export function SessionControls({
           <option value="timeout_recovery">Timeout &amp; Retry Recovery</option>
           <option value="high_risk_approval">High-Risk Action Approval Gate</option>
         </select>
-      </div>
+      </div>}
 
       <div className="form-field">
-        <span className="form-label">Permission Simulation</span>
+        <span className="form-label">{browser ? 'Browser permission' : 'Permission Simulation'}</span>
         <div className="btn-group" role="group" aria-label="Microphone permission controls">
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => onRequestPermission('granted')}
-            disabled={isActionPending || audioState === 'running'}
+            disabled={isActionPending || audioState === 'running' || (browser && audioState === 'paused')}
           >
             Grant Mic Permission
           </button>
-          <button
+          {!browser && <><button
             type="button"
             className="btn btn-sm"
             onClick={() => onRequestPermission('denied')}
@@ -198,7 +199,7 @@ export function SessionControls({
             disabled={isActionPending || audioState === 'running'}
           >
             Reset Unknown
-          </button>
+          </button></>}
         </div>
       </div>
 

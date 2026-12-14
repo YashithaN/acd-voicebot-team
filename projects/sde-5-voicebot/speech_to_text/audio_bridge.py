@@ -67,6 +67,7 @@ class AudioToSpeechBridge:
             "start_ms": start_ms,
             "end_ms": end_ms,
             "audio_data": audio_chunk.data,
+            "audio_format": audio_format,
             "session_id": active_session,
             "correlation_id": correlation_id
         }

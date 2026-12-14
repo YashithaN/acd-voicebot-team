@@ -15,7 +15,14 @@ def validate_request(request: ReasoningRequest) -> ReasoningRequest:
     return request
 
 
-def validate_result(
+def validate_result(request: ReasoningRequest, result: ReasoningResult) -> ReasoningResult:
+    validate_grounding(request, result)
+    if result.mode != "mock":
+        raise ValueError("W3 reasoning must use mock mode.")
+    return result
+
+
+def validate_grounding(
     request: ReasoningRequest,
     result: ReasoningResult,
 ) -> ReasoningResult:
@@ -33,8 +40,5 @@ def validate_result(
         raise ValueError(
             f"Result references unknown context item IDs: {sorted(unknown_ids)}"
         )
-
-    if result.mode != "mock":
-        raise ValueError("W3 reasoning must use mock mode.")
 
     return result

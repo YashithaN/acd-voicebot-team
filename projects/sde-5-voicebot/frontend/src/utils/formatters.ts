@@ -38,6 +38,8 @@ export function formatConfidence(confidence: number): ConfidencePresentation {
 }
 
 const SAFE_ERROR_MESSAGES: Record<NormalizedErrorCode, string> = {
+  MICROPHONE_UNAVAILABLE: 'Check your microphone and use a supported browser on localhost or HTTPS.',
+  CAPTURE_LOST: 'Microphone stream disconnected. Check the device and server, then start a new session.',
   TIMEOUT: 'The request timed out while processing audio. You can safely retry.',
   INVALID_INPUT: 'The provided audio input could not be processed.',
   PROVIDER_ERROR: 'The transcription service encountered a temporary issue. Please retry.',

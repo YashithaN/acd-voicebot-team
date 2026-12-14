@@ -15,7 +15,14 @@ export interface SafeError {
   retryable: boolean;
 }
 
+export interface AssistantReply {
+  id: string;
+  text: string;
+  sources?: { title: string; url: string }[];
+}
+
 export type SessionStreamEvent =
+  | ({ type: 'assistant_reply' } & AssistantReply)
   | {
       type: 'transcript_event';
       event: TranscriptEvent;
@@ -54,6 +61,7 @@ export interface VoicebotServiceAdapter {
   readonly isMockAdapter: boolean;
   readonly adapterLabel: string;
 
+  dispose?(): void;
   listDevices(): Promise<AudioDeviceInfo[]>;
   requestPermission(requestedState?: PermissionState): Promise<PermissionState>;
 

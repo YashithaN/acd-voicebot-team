@@ -19,5 +19,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["src", "tests", "e2e", "vite.config.ts"]
+  "include": ["src", "tests", "e2e", "capture", "hybrid", "named-reminder", "vite.config.ts"]
 }
