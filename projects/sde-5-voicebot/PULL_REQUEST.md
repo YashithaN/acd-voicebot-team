@@ -1,3 +1,35 @@
+# PR #19 | Academia AI Voice Bot
+
+Proposed submission from `integration/final-voicebot` to `team/sde-5-voicebot`. This describes the local hybrid candidate. The earlier mock milestone at `cb36d12` passed 216 tests.
+
+## Instructor walkthrough
+
+1. Follow [Windows setup](README.md#setup-on-windows). Try the default mock session, pause and resume, then reject an action. Confirm that it never executes.
+2. Start FastAPI on loopback and select [hybrid mode](README.md#hybrid-mode). Grant microphone permission. Ask how India finished in the 2023 men's ODI World Cup. Check the runners-up result and source links.
+3. Say “Create a reminder called AI project review for tomorrow at 10 AM.” Check the date and UTC+05:30 offset. Reject it and list reminders. Repeat and approve once. Start a new session and list reminders again. Check the saved ID, title, due time and status. Use a disposable installation for this demo because SQLite retains proposal history.
+4. Enable spoken replies, test stop speaking, then stop capture. For live conversational reasoning, configure a backend-only Groq key and use a non-sensitive prompt in a fresh session.
+
+## Verification scope
+
+| Local suite | Passed |
+| --- | ---: |
+| Python including real local Whisper on synthetic speech | 285 |
+| Vitest | 31 |
+| Chromium mock and accessibility | 7 |
+| Chromium capture | 4 |
+| Hybrid approval and separate creation-to-listing scenario | 2 |
+| **Total** | **329** |
+
+Run the [sequential checks](README.md#full-regression-on-windows) with all three WAV inputs. TypeScript, ESLint and both Vite builds are separate checks. Browser tests use simulated input, intercepted Groq requests and a speech spy. Physical devices and live Groq need manual verification.
+
+Review [security boundaries and W2-W5 gaps](docs/architecture.md) before sign-off. This single-user demo uses local plaintext storage and reviewed factual snapshots. It does not deliver scheduled notifications.
+
+---
+
+## Historical workstream submissions
+
+The following records refer to earlier branches, test counts and mock demos.
+
 # Pull Request: W1 Foundation — Audio Schemas, Deterministic Mock Microphone, and CLI Demo
 
 ## Summary
@@ -225,3 +257,76 @@ Week 2 implementation and local verification completed.
 
 **Engineer:** Yashitha N
 **Team:** SDE 5
+
+---
+
+# Week 3 — Speech Events and Shared Transcription Integration
+
+**Engineer:** Yashitha N
+**Team:** SDE 5
+**Workstream:** W1 – Audio and VAD
+**Branch:** `feature/yashitha-w3-shared-integration`
+
+## Objective
+
+Implement structured speech events, audio event processing, device recovery and transcription handoff using the existing shared W2 Speech-to-Text package.
+
+## Implementation
+
+- Implemented speech-start, audio-chunk and speech-end events.
+- Added session and correlation ID propagation.
+- Implemented VAD-based audio event processing.
+- Added sequence validation and event ordering.
+- Implemented device-loss detection and recovery.
+- Added cancellation and buffer clearing.
+- Integrated AudioToSpeechBridge with the shared W2 orchestrator.
+- Reused the shared W2 FakeTranscriber without duplicating its implementation.
+
+## Files Added
+
+**Audio:**
+- `audio/events.py`
+- `audio/pipeline.py`
+- `audio/recovery.py`
+
+**Integration:**
+- `speech_to_text/audio_bridge.py`
+
+**Tests:**
+- `tests/test_events.py`
+- `tests/test_pipeline.py`
+- `tests/test_recovery.py`
+- `tests/test_week3_end_to_end.py`
+
+**Demo:**
+- `week3_demo.py`
+
+## Verification
+
+Week 3 tests: `33 passed`
+
+Complete project tests: `140 passed`
+
+Demo verification:
+- 4 audio chunks forwarded.
+- 4 transcript events generated.
+- Final transcript generated successfully.
+- Demo completed successfully.
+
+## Acceptance Criteria
+
+- [x] Speech events implemented.
+- [x] Session and correlation IDs preserved.
+- [x] Audio event pipeline implemented.
+- [x] Sequence validation implemented.
+- [x] Device recovery and cancellation implemented.
+- [x] Shared W2 transcription package reused.
+- [x] End-to-end transcription integration tested.
+- [x] Duplicate W2 implementations removed from Week 3 changes.
+- [x] Complete project test suite passed.
+
+## Integration Note
+
+The demo uses deterministic mock audio and the shared W2 FakeTranscriber. It validates the shared interface but does not represent a live production speech-recognition service.
+
+**Status:** Week 3 implementation and local verification completed.

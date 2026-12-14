@@ -1,0 +1,49 @@
+﻿name: SDE-5 Frontend CI
+
+on:
+  pull_request:
+    branches:
+      - team/sde-5-voicebot
+  push:
+    branches:
+      - integration/final-voicebot
+
+jobs:
+  frontend-ci:
+    name: Frontend Quality Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/sde-5-voicebot/frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: projects/sde-5-voicebot/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright and axe accessibility tests
+        run: npm run test:e2e
